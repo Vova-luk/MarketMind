@@ -22,7 +22,7 @@ type CandlesQuery struct {
 	EndTime   *time.Time
 }
 
-func (c *BinanceClient) GetHistoricalData(ctx context.Context, query CandlesQuery) ([]dto.HistoricData, error) {
+func (c *BinanceClient) GetHistoricalData(ctx context.Context, query CandlesQuery) ([]dto.BinanceHistoricData, error) {
 	params := url.Values{
 		"symbol":   {query.Symbol},
 		"interval": {query.Interval},
@@ -46,7 +46,7 @@ func (c *BinanceClient) GetHistoricalData(ctx context.Context, query CandlesQuer
 		return nil, fmt.Errorf("get historical data: %w", err)
 	}
 
-	result := make([]dto.HistoricData, 0, len(response))
+	result := make([]dto.BinanceHistoricData, 0, len(response))
 	for ind, candle := range response {
 		if len(candle) < 5 {
 			return nil, fmt.Errorf("candle %d: expected at least 5 fields, got %d", ind, len(candle))
@@ -57,7 +57,7 @@ func (c *BinanceClient) GetHistoricalData(ctx context.Context, query CandlesQuer
 			return nil, fmt.Errorf("decode candle %d timestamp: %w", ind, err)
 		}
 
-		var item dto.HistoricData
+		var item dto.BinanceHistoricData
 		for j, target := range []*string{&item.Open, &item.High, &item.Low, &item.Close} {
 			if err := json.Unmarshal(candle[j+1], target); err != nil {
 				return nil, fmt.Errorf(

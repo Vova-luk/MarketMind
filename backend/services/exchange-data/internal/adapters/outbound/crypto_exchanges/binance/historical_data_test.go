@@ -66,7 +66,7 @@ func TestGetHistoricalData(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			want := []dto.HistoricData{
+			want := []dto.BinanceHistoricData{
 				{Time: time.UnixMilli(1700000000123).UTC(), Open: "65000.50000000", High: "66000.12345678", Low: "64000.00000001", Close: "65500.25000000"},
 				{Time: time.UnixMilli(1700000300123).UTC(), Open: "0.00000002", High: "0.00000004", Low: "0.00000001", Close: "0.00000003"},
 			}

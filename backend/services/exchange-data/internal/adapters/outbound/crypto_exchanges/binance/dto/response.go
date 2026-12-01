@@ -7,7 +7,7 @@ type ExchangePrice struct {
 	Price  string `json:"price"`
 }
 
-type HistoricData struct {
+type BinanceHistoricData struct {
 	Time  time.Time `json:"time"`
 	Open  string    `json:"open"`
 	Close string    `json:"close"`
