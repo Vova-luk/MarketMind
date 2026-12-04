@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
-	"unicode"
-	"unicode/utf8"
+
+	"marketmind/api/internal/domain/markets"
 )
 
 var (
@@ -20,14 +20,7 @@ var (
 	decimalPrice         = regexp.MustCompile(`^(0|[1-9][0-9]*)(\.[0-9]+)?$`)
 )
 
-type MarketKey struct {
-	ExchangeID int32
-	ExternalID string
-}
-
-func (k MarketKey) Valid() bool {
-	return k.ExchangeID > 0 && validCode(k.ExternalID, 255)
-}
+type MarketKey = markets.Key
 
 type MarketSeed struct {
 	BaseAsset  string
@@ -36,7 +29,7 @@ type MarketSeed struct {
 }
 
 func (s MarketSeed) Validate() error {
-	if !validCode(s.BaseAsset, 32) || !validCode(s.QuoteAsset, 32) ||
+	if !markets.ValidCode(s.BaseAsset, 32) || !markets.ValidCode(s.QuoteAsset, 32) ||
 		strings.Contains(s.BaseAsset, "/") || strings.Contains(s.QuoteAsset, "/") {
 		return fmt.Errorf("%w: base_asset and quote_asset are required", ErrInvalidMarketData)
 	}
@@ -44,13 +37,6 @@ func (s MarketSeed) Validate() error {
 		return fmt.Errorf("%w: price must be a positive decimal string", ErrInvalidMarketData)
 	}
 	return nil
-}
-
-func validCode(code string, maxLength int) bool {
-	return code != "" && utf8.ValidString(code) && utf8.RuneCountInString(code) <= maxLength &&
-		strings.IndexFunc(code, func(r rune) bool {
-			return unicode.IsSpace(r) || unicode.IsControl(r) || r == '\uFEFF'
-		}) == -1
 }
 
 type Exchange struct {

@@ -94,7 +94,7 @@ func (a *Application) initRouter() error {
 	users := userhandlers.NewHandler(userrepository.NewRepository(a.database), a.logger)
 	exchangeRepo := exchangerepository.NewRepository(a.database)
 	exchanges := exchangehandlers.NewHandler(exchangeRepo, a.logger)
-	markets := markethandlers.NewHandler(marketservice.NewService(exchangeRepo, catalog), a.logger)
+	markets := markethandlers.NewHandler(marketservice.NewService(exchangeRepo, catalog, exchangedata.CandlesStub{}), a.logger)
 	subscriptionRepo := subscriptionrepository.NewRepository(a.database)
 	addSubscriptions := subscriptionservice.NewService(subscriptionRepo, a.config.Int("subscriptions.limit"))
 	subscriptions := subscriptionhandlers.NewHandler(subscriptionRepo, addSubscriptions, a.logger)
