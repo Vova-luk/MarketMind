@@ -26,6 +26,7 @@ func NewRouter(logger *slog.Logger, botToken string, userHandler *users.Handler,
 		api.Group(func(registered chi.Router) {
 			registered.Use(userHandler.RequireRegistered)
 			registered.Get("/markets", marketHandler.Search)
+			registered.Get("/markets/candles", marketHandler.Candles)
 			registered.Get("/exchanges", exchangeHandler.List)
 			registered.Get("/subscriptions", subscriptionHandler.List)
 			registered.Post("/subscriptions", subscriptionHandler.Add)

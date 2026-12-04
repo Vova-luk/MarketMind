@@ -57,7 +57,7 @@ func (r *Repository) ListAlerts(ctx context.Context, telegramUserID, subscriptio
 
 func (r *Repository) getDetail(ctx context.Context, telegramUserID, subscriptionID int64, alertLimit *int, alertOffset int64) (domainsubscriptions.Detail, error) {
 	rows, err := r.pool.Query(ctx, `
-		SELECT `+subscriptionColumns+`, m.updated_at,
+		SELECT `+subscriptionColumns+`, m.exchange_id, m.external_id, m.updated_at,
 		       a.id, a.type, a.value::text, a.direction, a.reference_price::text,
 		       (CASE a.type
 		           WHEN $5 THEN a.value
@@ -89,7 +89,7 @@ func (r *Repository) getDetail(ctx context.Context, telegramUserID, subscription
 		var value, referencePrice, targetPrice *string
 		var isActive *bool
 		if err := rows.Scan(&detail.ID, &detail.BaseAsset, &detail.QuoteAsset,
-			&detail.ExchangeName, &detail.Price, &detail.UpdatedAt,
+			&detail.ExchangeName, &detail.Price, &detail.ExchangeID, &detail.ExternalID, &detail.UpdatedAt,
 			&alertID, &alertType, &value, &direction, &referencePrice, &targetPrice, &isActive); err != nil {
 			return domainsubscriptions.Detail{}, fmt.Errorf("scan subscription detail: %w", err)
 		}
