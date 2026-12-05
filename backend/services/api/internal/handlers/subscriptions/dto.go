@@ -25,6 +25,14 @@ type detailResponse struct {
 	Alerts     []alertResponse `json:"alerts"`
 }
 
+type candleResponse struct {
+	OpenTimeMS int64  `json:"open_time_ms"`
+	Open       string `json:"open"`
+	High       string `json:"high"`
+	Low        string `json:"low"`
+	Close      string `json:"close"`
+}
+
 type alertResponse struct {
 	ID             int64            `json:"alert_id,string"`
 	Type           alerts.Kind      `json:"type"`

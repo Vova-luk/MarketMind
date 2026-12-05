@@ -6,7 +6,8 @@ import (
 	"fmt"
 	"time"
 
-	"marketmind/api/internal/domain/markets"
+	"marketmind/api/internal/domain/exchanges"
+	"marketmind/api/internal/domain/subscriptions"
 )
 
 var (
@@ -47,12 +48,28 @@ type CandleSource interface {
 	GetCandles(ctx context.Context, exchangeName, externalID string, window CandleWindow) (CandlePage, error)
 }
 
-func (s *Service) Candles(ctx context.Context, market markets.Key, window CandleWindow) (CandlePage, error) {
-	exchange, err := s.exchanges.GetActive(ctx, market.ExchangeID)
+type SubscriptionMarketReader interface {
+	GetMarketReference(ctx context.Context, telegramUserID, subscriptionID int64) (subscriptions.MarketReference, error)
+}
+
+type CandleService struct {
+	subscriptions SubscriptionMarketReader
+	candles       CandleSource
+}
+
+func NewCandleService(subscriptions SubscriptionMarketReader, candles CandleSource) *CandleService {
+	return &CandleService{subscriptions: subscriptions, candles: candles}
+}
+
+func (s *CandleService) Get(ctx context.Context, telegramUserID, subscriptionID int64, window CandleWindow) (CandlePage, error) {
+	market, err := s.subscriptions.GetMarketReference(ctx, telegramUserID, subscriptionID)
 	if err != nil {
 		return CandlePage{}, err
 	}
-	page, err := s.candles.GetCandles(ctx, exchange.Name, market.ExternalID, window)
+	if !market.Exchange.Active {
+		return CandlePage{}, exchanges.ErrNotFound
+	}
+	page, err := s.candles.GetCandles(ctx, market.Exchange.Name, market.ExternalID, window)
 	if err != nil {
 		return CandlePage{}, fmt.Errorf("%w: %w", ErrCandlesUnavailable, err)
 	}

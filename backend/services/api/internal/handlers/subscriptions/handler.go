@@ -5,8 +5,13 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"net/url"
+	"strconv"
+	"time"
 
+	"marketmind/api/internal/domain/exchanges"
 	domainsubscriptions "marketmind/api/internal/domain/subscriptions"
+	marketservice "marketmind/api/internal/service/markets"
 	"marketmind/api/internal/utils/httpresponse"
 	"marketmind/api/internal/utils/requestctx"
 	"marketmind/api/internal/utils/requestparams"
@@ -16,14 +21,19 @@ type SubscriptionAdder interface {
 	Add(ctx context.Context, telegramUserID int64, key domainsubscriptions.MarketKey, seed domainsubscriptions.MarketSeed) (domainsubscriptions.Subscription, bool, error)
 }
 
+type SubscriptionCandlesReader interface {
+	Get(ctx context.Context, telegramUserID, subscriptionID int64, window marketservice.CandleWindow) (marketservice.CandlePage, error)
+}
+
 type Handler struct {
 	repository domainsubscriptions.Repository
 	service    SubscriptionAdder
+	candles    SubscriptionCandlesReader
 	logger     *slog.Logger
 }
 
-func NewHandler(repository domainsubscriptions.Repository, service SubscriptionAdder, logger *slog.Logger) *Handler {
-	return &Handler{repository: repository, service: service, logger: logger}
+func NewHandler(repository domainsubscriptions.Repository, service SubscriptionAdder, candles SubscriptionCandlesReader, logger *slog.Logger) *Handler {
+	return &Handler{repository: repository, service: service, candles: candles, logger: logger}
 }
 
 func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
@@ -72,6 +82,96 @@ func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpresponse.WriteJSON(w, http.StatusOK, toDetailResponse(detail))
+}
+
+func (h *Handler) Candles(w http.ResponseWriter, r *http.Request) {
+	subscriptionID, ok := requestparams.PathID(r, "subscription_id")
+	if !ok {
+		httpresponse.WriteError(w, http.StatusBadRequest, "VALIDATION_ERROR", "Invalid subscription ID")
+		return
+	}
+	window, ok := readCandlesQuery(r.URL.RawQuery, time.Now())
+	if !ok {
+		httpresponse.WriteError(w, http.StatusBadRequest, "VALIDATION_ERROR", "Invalid candle query parameters")
+		return
+	}
+	ctx := r.Context()
+	telegramUserID, _ := requestctx.TelegramUserID(ctx)
+	page, err := h.candles.Get(ctx, telegramUserID, subscriptionID, window)
+	switch {
+	case errors.Is(err, domainsubscriptions.ErrNotFound):
+		httpresponse.WriteError(w, http.StatusNotFound, "SUBSCRIPTION_NOT_FOUND", "Subscription not found")
+		return
+	case errors.Is(err, exchanges.ErrNotFound):
+		httpresponse.WriteError(w, http.StatusNotFound, "EXCHANGE_NOT_FOUND", "Exchange not found")
+		return
+	case errors.Is(err, marketservice.ErrCandlesNotImplemented):
+		httpresponse.WriteError(w, http.StatusNotImplemented, "MARKET_CANDLES_NOT_IMPLEMENTED", "Candle history is not connected")
+		return
+	case errors.Is(err, marketservice.ErrCandlesUnavailable):
+		h.logger.ErrorContext(ctx, "get exchange candles", "error", err)
+		httpresponse.WriteError(w, http.StatusServiceUnavailable, "MARKET_CANDLES_UNAVAILABLE", "Candle history is unavailable")
+		return
+	case err != nil:
+		h.logger.ErrorContext(ctx, "get market candles", "error", err)
+		httpresponse.WriteError(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Could not get market candles")
+		return
+	}
+
+	candles := make([]candleResponse, 0, len(page.Candles))
+	for _, item := range page.Candles {
+		candles = append(candles, candleResponse{
+			OpenTimeMS: item.OpenTime.UnixMilli(),
+			Open:       item.Open,
+			High:       item.High,
+			Low:        item.Low,
+			Close:      item.Close,
+		})
+	}
+	var nextBeforeMS *int64
+	if page.HasOlder {
+		beforeMS := window.From.UnixMilli()
+		nextBeforeMS = &beforeMS
+	}
+	httpresponse.WriteJSON(w, http.StatusOK, struct {
+		Interval     marketservice.CandleInterval `json:"interval"`
+		Candles      []candleResponse             `json:"candles"`
+		NextBeforeMS *int64                       `json:"next_before_ms"`
+	}{Interval: window.Interval, Candles: candles, NextBeforeMS: nextBeforeMS})
+}
+
+func readCandlesQuery(raw string, now time.Time) (marketservice.CandleWindow, bool) {
+	params, err := url.ParseQuery(raw)
+	if err != nil {
+		return marketservice.CandleWindow{}, false
+	}
+	for key, values := range params {
+		if len(values) != 1 || (key != "range" && key != "before_ms") {
+			return marketservice.CandleWindow{}, false
+		}
+	}
+
+	var interval marketservice.CandleInterval
+	var step, span time.Duration
+	switch params.Get("range") {
+	case "1d":
+		interval, step, span = marketservice.FiveMinutes, 5*time.Minute, 24*time.Hour
+	case "7d":
+		interval, step, span = marketservice.OneHour, time.Hour, 7*24*time.Hour
+	case "30d":
+		interval, step, span = marketservice.FourHours, 4*time.Hour, 30*24*time.Hour
+	default:
+		return marketservice.CandleWindow{}, false
+	}
+	to := now.UTC().Truncate(step)
+	if params.Has("before_ms") {
+		beforeMS, err := strconv.ParseInt(params.Get("before_ms"), 10, 64)
+		if err != nil || beforeMS < span.Milliseconds() || beforeMS > to.UnixMilli() || beforeMS%step.Milliseconds() != 0 {
+			return marketservice.CandleWindow{}, false
+		}
+		to = time.UnixMilli(beforeMS).UTC()
+	}
+	return marketservice.CandleWindow{Interval: interval, From: to.Add(-span), To: to}, true
 }
 
 func (h *Handler) Delete(w http.ResponseWriter, r *http.Request) {

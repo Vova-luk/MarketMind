@@ -26,6 +26,11 @@ type Detail struct {
 	Alerts     []Alert
 }
 
+type MarketReference struct {
+	Exchange   Exchange
+	ExternalID string
+}
+
 type Alert struct {
 	ID             int64
 	Type           alerts.Kind

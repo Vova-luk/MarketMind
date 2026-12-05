@@ -12,23 +12,21 @@ import (
 	"unicode/utf8"
 
 	"marketmind/api/internal/domain/exchanges"
-	"marketmind/api/internal/domain/markets"
 	service "marketmind/api/internal/service/markets"
 	"marketmind/api/internal/utils/httpresponse"
 	"marketmind/utils/priceformat"
 )
 
-type MarketService interface {
+type MarketSearcher interface {
 	Search(ctx context.Context, query service.SearchQuery) (service.Page, error)
-	Candles(ctx context.Context, market markets.Key, window service.CandleWindow) (service.CandlePage, error)
 }
 
 type Handler struct {
-	service MarketService
+	service MarketSearcher
 	logger  *slog.Logger
 }
 
-func NewHandler(service MarketService, logger *slog.Logger) *Handler {
+func NewHandler(service MarketSearcher, logger *slog.Logger) *Handler {
 	return &Handler{service: service, logger: logger}
 }
 
