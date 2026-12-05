@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"marketmind/exchange-data/internal/adapters/outbound/crypto_exchanges/okx/dto"
+	"marketmind/exchange-data/internal/domain"
 )
 
 type CandlesQuery struct {
@@ -20,6 +21,34 @@ type CandlesQuery struct {
 	Limit    int
 	Start    *time.Time
 	End      *time.Time
+}
+
+func (c *OKXClient) ListCandles(ctx context.Context, query domain.CandleQuery) ([]domain.Candle, error) {
+	var interval string
+	switch query.Interval {
+	case domain.FiveMinutes:
+		interval = "5m"
+	case domain.OneHour:
+		interval = "1H"
+	case domain.FourHours:
+		interval = "4H"
+	default:
+		return nil, fmt.Errorf("unsupported OKX candle interval: %v", query.Interval)
+	}
+	end := query.To.Add(-time.Millisecond)
+	rows, err := c.GetHistoricData(ctx, CandlesQuery{
+		Symbol: query.ExternalID, Interval: interval, Limit: query.Limit, Start: query.From, End: &end,
+	})
+	if err != nil {
+		return nil, err
+	}
+	candles := make([]domain.Candle, 0, len(rows))
+	for _, row := range rows {
+		candles = append(candles, domain.Candle{
+			OpenTime: row.Time, Open: row.Open, High: row.High, Low: row.Low, Close: row.Close, Unconfirmed: row.Unconfirmed,
+		})
+	}
+	return candles, nil
 }
 
 func (c *OKXClient) GetHistoricData(ctx context.Context, query CandlesQuery) ([]dto.OKXHistoricData, error) {
@@ -68,6 +97,7 @@ func (c *OKXClient) GetHistoricData(ctx context.Context, query CandlesQuery) ([]
 		item := dto.OKXHistoricData{
 			Time: time.UnixMilli(timestamp).UTC(),
 			Open: candle[1], High: candle[2], Low: candle[3], Close: candle[4],
+			Unconfirmed: len(candle) > 8 && candle[8] == "0",
 		}
 		for j, value := range candle[1:5] {
 			price, ok := new(big.Float).SetString(value)

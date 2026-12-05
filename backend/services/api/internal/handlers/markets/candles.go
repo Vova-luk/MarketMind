@@ -105,7 +105,7 @@ func readCandlesQuery(raw string, now time.Time) (markets.Key, service.CandleWin
 	to := now.UTC().Truncate(step)
 	if params.Has("before_ms") {
 		beforeMS, err := strconv.ParseInt(params.Get("before_ms"), 10, 64)
-		if err != nil || beforeMS <= 0 || beforeMS > to.UnixMilli() || beforeMS%step.Milliseconds() != 0 {
+		if err != nil || beforeMS < span.Milliseconds() || beforeMS > to.UnixMilli() || beforeMS%step.Milliseconds() != 0 {
 			return markets.Key{}, service.CandleWindow{}, false
 		}
 		to = time.UnixMilli(beforeMS).UTC()

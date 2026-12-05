@@ -14,9 +14,10 @@ type TickersResponse struct {
 }
 
 type OKXHistoricData struct {
-	Time  time.Time `json:"time"`
-	Open  string    `json:"open"`
-	High  string    `json:"high"`
-	Low   string    `json:"low"`
-	Close string    `json:"close"`
+	Time        time.Time `json:"time"`
+	Open        string    `json:"open"`
+	High        string    `json:"high"`
+	Low         string    `json:"low"`
+	Close       string    `json:"close"`
+	Unconfirmed bool      `json:"-"`
 }

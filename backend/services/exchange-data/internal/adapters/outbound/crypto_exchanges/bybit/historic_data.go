@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"marketmind/exchange-data/internal/adapters/outbound/crypto_exchanges/bybit/dto"
+	"marketmind/exchange-data/internal/domain"
 )
 
 type CandlesQuery struct {
@@ -22,6 +23,28 @@ type CandlesQuery struct {
 
 	Start *time.Time
 	End   *time.Time
+}
+
+func (c *BybitClient) ListCandles(ctx context.Context, query domain.CandleQuery) ([]domain.Candle, error) {
+	var interval string
+	switch query.Interval {
+	case domain.FiveMinutes, domain.OneHour, domain.FourHours:
+		interval = strconv.FormatInt(int64(time.Duration(query.Interval)/time.Minute), 10)
+	default:
+		return nil, fmt.Errorf("unsupported Bybit candle interval: %v", query.Interval)
+	}
+	end := query.To.Add(-time.Millisecond)
+	rows, err := c.GetHistoricData(ctx, CandlesQuery{
+		Symbol: query.ExternalID, Interval: interval, Limit: query.Limit, Start: query.From, End: &end,
+	})
+	if err != nil {
+		return nil, err
+	}
+	candles := make([]domain.Candle, 0, len(rows))
+	for _, row := range rows {
+		candles = append(candles, domain.Candle{OpenTime: row.Time, Open: row.Open, High: row.High, Low: row.Low, Close: row.Close})
+	}
+	return candles, nil
 }
 
 func (c *BybitClient) GetHistoricData(ctx context.Context, query CandlesQuery) ([]dto.BybitHistoricData, error) {

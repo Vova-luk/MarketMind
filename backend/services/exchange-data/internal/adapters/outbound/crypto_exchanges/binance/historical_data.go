@@ -5,11 +5,13 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"marketmind/exchange-data/internal/adapters/outbound/crypto_exchanges/binance/dto"
 	"math/big"
 	"net/url"
 	"strconv"
 	"time"
+
+	"marketmind/exchange-data/internal/adapters/outbound/crypto_exchanges/binance/dto"
+	"marketmind/exchange-data/internal/domain"
 )
 
 type CandlesQuery struct {
@@ -20,6 +22,32 @@ type CandlesQuery struct {
 
 	StartTime *time.Time
 	EndTime   *time.Time
+}
+
+func (c *BinanceClient) ListCandles(ctx context.Context, query domain.CandleQuery) ([]domain.Candle, error) {
+	var interval string
+	switch query.Interval {
+	case domain.FiveMinutes:
+		interval = "5m"
+	case domain.OneHour:
+		interval = "1h"
+	case domain.FourHours:
+		interval = "4h"
+	default:
+		return nil, fmt.Errorf("unsupported Binance candle interval: %v", query.Interval)
+	}
+	end := query.To.Add(-time.Millisecond)
+	rows, err := c.GetHistoricalData(ctx, CandlesQuery{
+		Symbol: query.ExternalID, Interval: interval, Limit: query.Limit, StartTime: query.From, EndTime: &end,
+	})
+	if err != nil {
+		return nil, err
+	}
+	candles := make([]domain.Candle, 0, len(rows))
+	for _, row := range rows {
+		candles = append(candles, domain.Candle{OpenTime: row.Time, Open: row.Open, High: row.High, Low: row.Low, Close: row.Close})
+	}
+	return candles, nil
 }
 
 func (c *BinanceClient) GetHistoricalData(ctx context.Context, query CandlesQuery) ([]dto.BinanceHistoricData, error) {
