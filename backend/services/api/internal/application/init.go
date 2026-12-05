@@ -95,10 +95,11 @@ func (a *Application) initRouter() error {
 	users := userhandlers.NewHandler(userrepository.NewRepository(a.database), a.logger)
 	exchangeRepo := exchangerepository.NewRepository(a.database)
 	exchanges := exchangehandlers.NewHandler(exchangeRepo, a.logger)
-	markets := markethandlers.NewHandler(marketservice.NewService(exchangeRepo, catalog, candles), a.logger)
+	markets := markethandlers.NewHandler(marketservice.NewService(exchangeRepo, catalog), a.logger)
 	subscriptionRepo := subscriptionrepository.NewRepository(a.database)
 	addSubscriptions := subscriptionservice.NewService(subscriptionRepo, a.config.Int("subscriptions.limit"))
-	subscriptions := subscriptionhandlers.NewHandler(subscriptionRepo, addSubscriptions, a.logger)
+	subscriptionCandles := marketservice.NewCandleService(subscriptionRepo, candles)
+	subscriptions := subscriptionhandlers.NewHandler(subscriptionRepo, addSubscriptions, subscriptionCandles, a.logger)
 	alerts := alertservice.NewService(
 		alertrepository.NewRepository(a.database),
 		a.config.Int("alerts.active_limit"),

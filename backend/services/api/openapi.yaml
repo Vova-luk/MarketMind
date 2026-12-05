@@ -178,55 +178,6 @@ paths:
         '404': {$ref: '#/components/responses/NotFound'}
         '500': {$ref: '#/components/responses/InternalError'}
         '503': {$ref: '#/components/responses/Unavailable'}
-  /markets/candles:
-    get:
-      tags:
-      - Markets
-      x-implementation-status: implemented
-      operationId: getMarketCandles
-      summary: Получить закрытые свечи спотовой пары
-      description: |
-        Режимы 1d, 7d и 30d дают окна длительностью 24, 168 и 720 часов
-        со свечами 5m, 1h и 4h соответственно. При первом запросе правая граница —
-        последний момент закрытия свечи в UTC. Левая граница включается, правая исключается.
-        Для загрузки предыдущего окна передайте next_before_ms как before_ms с тем же range.
-      parameters:
-      - name: exchange_id
-        in: query
-        required: true
-        schema: {$ref: '#/components/schemas/ExchangeId'}
-      - name: external_id
-        in: query
-        required: true
-        description: Идентификатор пары из поиска рынков или карточки подписки.
-        schema: {$ref: '#/components/schemas/ExternalInstrumentId'}
-      - name: range
-        in: query
-        required: true
-        schema: {type: string, enum: [1d, 7d, 30d]}
-      - name: before_ms
-        in: query
-        description: |
-          Исключающая правая граница в Unix-миллисекундах. Должна совпадать
-          с границей интервала свечи, быть не позже последнего закрытия и оставлять
-          полное окно после начала эпохи Unix.
-        schema: {type: integer, format: int64, minimum: 1}
-      responses:
-        '200':
-          description: Свечи от старых к новым, без повторов по времени открытия.
-          content:
-            application/json:
-              schema: {$ref: '#/components/schemas/CandlePage'}
-        '400': {$ref: '#/components/responses/BadRequest'}
-        '401': {$ref: '#/components/responses/Unauthorized'}
-        '404': {$ref: '#/components/responses/NotFound'}
-        '500': {$ref: '#/components/responses/InternalError'}
-        '501':
-          description: MARKET_CANDLES_NOT_IMPLEMENTED — версия Exchange-Data не поддерживает метод свечей.
-          content:
-            application/json:
-              schema: {$ref: '#/components/schemas/Error'}
-        '503': {$ref: '#/components/responses/Unavailable'}
   /subscriptions:
     get:
       tags:
@@ -408,6 +359,51 @@ paths:
         '401': {$ref: '#/components/responses/Unauthorized'}
         '404': {$ref: '#/components/responses/NotFound'}
         '500': {$ref: '#/components/responses/InternalError'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+  /subscriptions/{subscription_id}/candles:
+    parameters:
+    - {$ref: '#/components/parameters/SubscriptionId'}
+    get:
+      tags:
+      - Subscriptions
+      x-implementation-status: implemented
+      operationId: getSubscriptionCandles
+      summary: Получить закрытые свечи рынка из подписки
+      description: |
+        Рынок определяется по подписке текущего пользователя. Чужая или отсутствующая
+        подписка возвращает 404 SUBSCRIPTION_NOT_FOUND. Для отключённой биржи возвращается
+        404 EXCHANGE_NOT_FOUND.
+        Режимы 1d, 7d и 30d дают окна длительностью 24, 168 и 720 часов
+        со свечами 5m, 1h и 4h соответственно. При первом запросе правая граница —
+        последний момент закрытия свечи в UTC. Левая граница включается, правая исключается.
+        Для загрузки предыдущего окна передайте next_before_ms как before_ms с тем же range.
+      parameters:
+      - name: range
+        in: query
+        required: true
+        schema: {type: string, enum: [1d, 7d, 30d]}
+      - name: before_ms
+        in: query
+        description: |
+          Исключающая правая граница в Unix-миллисекундах. Должна совпадать
+          с границей интервала свечи, быть не позже последнего закрытия и оставлять
+          полное окно после начала эпохи Unix.
+        schema: {type: integer, format: int64, minimum: 1}
+      responses:
+        '200':
+          description: Свечи от старых к новым, без повторов по времени открытия.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CandlePage'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '500': {$ref: '#/components/responses/InternalError'}
+        '501':
+          description: MARKET_CANDLES_NOT_IMPLEMENTED — версия Exchange-Data не поддерживает метод свечей.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
         '503': {$ref: '#/components/responses/Unavailable'}
   /subscriptions/{subscription_id}/alerts:
     parameters:

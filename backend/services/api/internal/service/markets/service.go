@@ -23,11 +23,10 @@ type Catalog interface {
 type Service struct {
 	exchanges ExchangeReader
 	catalog   Catalog
-	candles   CandleSource
 }
 
-func NewService(exchanges ExchangeReader, catalog Catalog, candles CandleSource) *Service {
-	return &Service{exchanges: exchanges, catalog: catalog, candles: candles}
+func NewService(exchanges ExchangeReader, catalog Catalog) *Service {
+	return &Service{exchanges: exchanges, catalog: catalog}
 }
 
 type SearchQuery struct {

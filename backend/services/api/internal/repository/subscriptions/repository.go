@@ -2,6 +2,7 @@ package subscriptions
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/jackc/pgx/v5"
@@ -48,6 +49,22 @@ func (r *Repository) List(ctx context.Context, telegramUserID int64, limit int, 
 
 func (r *Repository) Get(ctx context.Context, telegramUserID, subscriptionID int64) (domainsubscriptions.Detail, error) {
 	return r.getDetail(ctx, telegramUserID, subscriptionID, nil, 0)
+}
+
+func (r *Repository) GetMarketReference(ctx context.Context, telegramUserID, subscriptionID int64) (domainsubscriptions.MarketReference, error) {
+	var market domainsubscriptions.MarketReference
+	err := r.pool.QueryRow(ctx, `
+		SELECT e.name, e.is_active, m.external_id
+		`+subscriptionJoins+`
+		WHERE u.telegram_user_id = $1 AND s.id = $2
+	`, telegramUserID, subscriptionID).Scan(&market.Exchange.Name, &market.Exchange.Active, &market.ExternalID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return domainsubscriptions.MarketReference{}, domainsubscriptions.ErrNotFound
+	}
+	if err != nil {
+		return domainsubscriptions.MarketReference{}, fmt.Errorf("get subscription market: %w", err)
+	}
+	return market, nil
 }
 
 func (r *Repository) ListAlerts(ctx context.Context, telegramUserID, subscriptionID int64, limit int, offset int64) ([]domainsubscriptions.Alert, string, error) {

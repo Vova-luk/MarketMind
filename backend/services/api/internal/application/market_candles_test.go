@@ -16,7 +16,8 @@ import (
 	"google.golang.org/grpc/status"
 
 	"marketmind/api/internal/adapters/exchangedata"
-	markethandlers "marketmind/api/internal/handlers/markets"
+	domainsubscriptions "marketmind/api/internal/domain/subscriptions"
+	subscriptionhandlers "marketmind/api/internal/handlers/subscriptions"
 	userhandlers "marketmind/api/internal/handlers/users"
 	marketservice "marketmind/api/internal/service/markets"
 	exchangedatapb "marketmind/gen/go/exchangedata"
@@ -28,42 +29,70 @@ func (f candleRPCFunc) GetCandles(ctx context.Context, req *exchangedatapb.GetCa
 	return f(ctx, req)
 }
 
-func TestMarketCandlesRoute(t *testing.T) {
+type subscriptionMarketReaderFunc func(telegramUserID, subscriptionID int64) (domainsubscriptions.MarketReference, error)
+
+func (f subscriptionMarketReaderFunc) GetMarketReference(_ context.Context, telegramUserID, subscriptionID int64) (domainsubscriptions.MarketReference, error) {
+	return f(telegramUserID, subscriptionID)
+}
+
+func TestSubscriptionCandlesRoute(t *testing.T) {
 	const botToken = "test-token"
+	const ownerID = 123
+	const candlesPath = "/api/v1/subscriptions/18/candles"
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	users := userhandlers.NewHandler(registerUserStub(nil), logger)
-	request := func(client exchangedatapb.MarketCandlesServiceClient, query string) *httptest.ResponseRecorder {
+	reader := subscriptionMarketReaderFunc(func(telegramUserID, subscriptionID int64) (domainsubscriptions.MarketReference, error) {
+		if telegramUserID != ownerID || (subscriptionID != 18 && subscriptionID != 19) {
+			return domainsubscriptions.MarketReference{}, domainsubscriptions.ErrNotFound
+		}
+		return domainsubscriptions.MarketReference{
+			Exchange:   domainsubscriptions.Exchange{Name: "OKX", Active: subscriptionID == 18},
+			ExternalID: "BTC-USDT",
+		}, nil
+	})
+	request := func(client exchangedatapb.MarketCandlesServiceClient, path string, telegramUserID int64) *httptest.ResponseRecorder {
 		source := exchangedata.NewCandles(client, time.Second)
-		handler := markethandlers.NewHandler(marketservice.NewService(activeExchangeStub{}, nil, source), logger)
-		router := NewRouter(logger, botToken, users, nil, nil, nil, handler)
-		req := httptest.NewRequest(http.MethodGet, "/api/v1/markets/candles?"+query, nil)
-		req.Header.Set("Authorization", signedTelegramHeader(botToken, 123))
+		handler := subscriptionhandlers.NewHandler(nil, nil, marketservice.NewCandleService(reader, source), logger)
+		router := NewRouter(logger, botToken, users, nil, handler, nil, nil)
+		req := httptest.NewRequest(http.MethodGet, path, nil)
+		if telegramUserID != 0 {
+			req.Header.Set("Authorization", signedTelegramHeader(botToken, telegramUserID))
+		}
 		res := httptest.NewRecorder()
 		router.ServeHTTP(res, req)
 		return res
 	}
 
-	const marketQuery = "exchange_id=7&external_id=BTC-USDT&range="
-	oldExchangeData := candleRPCFunc(func(context.Context, *exchangedatapb.GetCandlesRequest) (*exchangedatapb.GetCandlesResponse, error) {
-		return nil, status.Error(codes.Unimplemented, "unknown service")
-	})
 	for _, tc := range []struct {
-		query  string
-		status int
-		code   string
+		path           string
+		telegramUserID int64
+		status         int
+		code           string
 	}{
-		{marketQuery + "1d", http.StatusNotImplemented, "MARKET_CANDLES_NOT_IMPLEMENTED"},
-		{"exchange_id=99&external_id=BTC-USDT&range=1d", http.StatusNotFound, "EXCHANGE_NOT_FOUND"},
-		{"external_id=BTC-USDT&range=1d", http.StatusBadRequest, "VALIDATION_ERROR"},
-		{"exchange_id=7&external_id=BTC+USDT&range=1d", http.StatusBadRequest, "VALIDATION_ERROR"},
-		{marketQuery + "90d", http.StatusBadRequest, "VALIDATION_ERROR"},
-		{marketQuery + "1d&before_ms=1735689600001", http.StatusBadRequest, "VALIDATION_ERROR"},
-		{marketQuery + "1d&before_ms=", http.StatusBadRequest, "VALIDATION_ERROR"},
-		{marketQuery + "1d&range=7d", http.StatusBadRequest, "VALIDATION_ERROR"},
+		{candlesPath + "?range=1d", ownerID, http.StatusNotImplemented, "MARKET_CANDLES_NOT_IMPLEMENTED"},
+		{"/api/v1/subscriptions/19/candles?range=1d", ownerID, http.StatusNotFound, "EXCHANGE_NOT_FOUND"},
+		{"/api/v1/subscriptions/99/candles?range=1d", ownerID, http.StatusNotFound, "SUBSCRIPTION_NOT_FOUND"},
+		{candlesPath + "?range=1d", 456, http.StatusNotFound, "SUBSCRIPTION_NOT_FOUND"},
+		{candlesPath + "?range=1d", 0, http.StatusUnauthorized, "TELEGRAM_AUTH_INVALID"},
+		{"/api/v1/subscriptions/018/candles?range=1d", ownerID, http.StatusBadRequest, "VALIDATION_ERROR"},
+		{candlesPath, ownerID, http.StatusBadRequest, "VALIDATION_ERROR"},
+		{candlesPath + "?range=1d&exchange_id=7", ownerID, http.StatusBadRequest, "VALIDATION_ERROR"},
+		{candlesPath + "?range=1d&external_id=BTC-USDT", ownerID, http.StatusBadRequest, "VALIDATION_ERROR"},
+		{candlesPath + "?range=90d", ownerID, http.StatusBadRequest, "VALIDATION_ERROR"},
+		{candlesPath + "?range=1d&before_ms=1735689600001", ownerID, http.StatusBadRequest, "VALIDATION_ERROR"},
+		{candlesPath + "?range=1d&before_ms=", ownerID, http.StatusBadRequest, "VALIDATION_ERROR"},
+		{candlesPath + "?range=1d&range=7d", ownerID, http.StatusBadRequest, "VALIDATION_ERROR"},
+		{"/api/v1/markets/candles?range=1d", ownerID, http.StatusNotFound, ""},
 	} {
-		res := request(oldExchangeData, tc.query)
-		if res.Code != tc.status || !strings.Contains(res.Body.String(), `"code":"`+tc.code+`"`) {
-			t.Errorf("%q: got %d %s, want status %d and code %s", tc.query, res.Code, res.Body, tc.status, tc.code)
+		client := candleRPCFunc(func(context.Context, *exchangedatapb.GetCandlesRequest) (*exchangedatapb.GetCandlesResponse, error) {
+			if tc.status != http.StatusNotImplemented {
+				t.Errorf("unexpected candle RPC for %q and user %d", tc.path, tc.telegramUserID)
+			}
+			return nil, status.Error(codes.Unimplemented, "unknown service")
+		})
+		res := request(client, tc.path, tc.telegramUserID)
+		if res.Code != tc.status || (tc.code != "" && !strings.Contains(res.Body.String(), `"code":"`+tc.code+`"`)) {
+			t.Errorf("%q for user %d: got %d %s, want status %d and code %s", tc.path, tc.telegramUserID, res.Code, res.Body, tc.status, tc.code)
 		}
 	}
 
@@ -106,19 +135,19 @@ func TestMarketCandlesRoute(t *testing.T) {
 					return nil, nil
 				}
 			})
-			query := marketQuery + tc.mode + "&before_ms="
-			res := request(client, query+fmt.Sprint(firstTo.UnixMilli()))
+			query := candlesPath + "?range=" + tc.mode + "&before_ms="
+			res := request(client, query+fmt.Sprint(firstTo.UnixMilli()), ownerID)
 			want := fmt.Sprintf(`{"interval":%q,"candles":[{"open_time_ms":%d,"open":"1.00001","high":"2","low":"0.99","close":"1.5"}],"next_before_ms":%d}`,
 				tc.interval, firstFrom.UnixMilli(), firstFrom.UnixMilli())
 			if res.Code != http.StatusOK || strings.TrimSpace(res.Body.String()) != want {
 				t.Fatalf("got %d %s, want 200 %s", res.Code, res.Body, want)
 			}
-			res = request(client, query+fmt.Sprint(firstFrom.UnixMilli()))
+			res = request(client, query+fmt.Sprint(firstFrom.UnixMilli()), ownerID)
 			want = fmt.Sprintf(`{"interval":%q,"candles":[],"next_before_ms":%d}`, tc.interval, lastTo.UnixMilli())
 			if res.Code != http.StatusOK || strings.TrimSpace(res.Body.String()) != want {
 				t.Fatalf("got %d %s, want 200 %s", res.Code, res.Body, want)
 			}
-			res = request(client, query+fmt.Sprint(lastTo.UnixMilli()))
+			res = request(client, query+fmt.Sprint(lastTo.UnixMilli()), ownerID)
 			want = fmt.Sprintf(`{"interval":%q,"candles":[{"open_time_ms":%d,"open":"1.00001","high":"2","low":"0.99","close":"1.5"}],"next_before_ms":null}`,
 				tc.interval, lastTo.Add(-tc.span).UnixMilli())
 			if res.Code != http.StatusOK || strings.TrimSpace(res.Body.String()) != want {

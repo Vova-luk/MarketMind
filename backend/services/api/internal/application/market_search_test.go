@@ -64,7 +64,7 @@ func TestMarketSearchRoute(t *testing.T) {
 			return nil, nil
 		}
 	})
-	handler := markethandlers.NewHandler(marketservice.NewService(activeExchangeStub{}, exchangedata.NewCatalog(client, time.Second), nil), logger)
+	handler := markethandlers.NewHandler(marketservice.NewService(activeExchangeStub{}, exchangedata.NewCatalog(client, time.Second)), logger)
 	router := NewRouter(logger, botToken, userhandlers.NewHandler(registerUserStub(nil), logger), nil, nil, nil, handler)
 
 	for _, tc := range []struct {
