@@ -89,12 +89,13 @@ func (a *Application) initRouter() error {
 	}
 	a.shutdownFuncs = append(a.shutdownFuncs, conn.Close)
 	catalog := exchangedata.NewCatalog(exchangedatapb.NewMarketSearchServiceClient(conn), timeout)
+	candles := exchangedata.NewCandles(exchangedatapb.NewMarketCandlesServiceClient(conn), timeout)
 
 	botToken := a.config.String("telegram.bot_token")
 	users := userhandlers.NewHandler(userrepository.NewRepository(a.database), a.logger)
 	exchangeRepo := exchangerepository.NewRepository(a.database)
 	exchanges := exchangehandlers.NewHandler(exchangeRepo, a.logger)
-	markets := markethandlers.NewHandler(marketservice.NewService(exchangeRepo, catalog, exchangedata.CandlesStub{}), a.logger)
+	markets := markethandlers.NewHandler(marketservice.NewService(exchangeRepo, catalog, candles), a.logger)
 	subscriptionRepo := subscriptionrepository.NewRepository(a.database)
 	addSubscriptions := subscriptionservice.NewService(subscriptionRepo, a.config.Int("subscriptions.limit"))
 	subscriptions := subscriptionhandlers.NewHandler(subscriptionRepo, addSubscriptions, a.logger)

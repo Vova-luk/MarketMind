@@ -1,0 +1,41 @@
+syntax = "proto3";
+
+package marketmind.exchangedata.v1;
+
+option go_package = "marketmind/gen/go/exchangedata;exchangedata";
+
+service MarketCandlesService {
+  rpc GetCandles(GetCandlesRequest) returns (GetCandlesResponse);
+}
+
+enum CandleInterval {
+  CANDLE_INTERVAL_UNSPECIFIED = 0;
+  CANDLE_INTERVAL_5_MINUTES = 1;
+  CANDLE_INTERVAL_1_HOUR = 2;
+  CANDLE_INTERVAL_4_HOURS = 3;
+}
+
+message GetCandlesRequest {
+  string exchange_name = 1;
+  // Spot instrument identifier in the exchange's original format.
+  string external_id = 2;
+  CandleInterval interval = 3;
+  // UTC interval boundaries in Unix milliseconds. The window spans at most 300 intervals.
+  int64 from_ms = 4; // Inclusive.
+  int64 to_ms = 5;   // Exclusive, at or before the current interval's open time.
+}
+
+message GetCandlesResponse {
+  // Closed candles, sorted by open_time_ms without duplicates.
+  repeated Candle candles = 1;
+  bool has_older = 2; // The exchange has candles before from_ms.
+}
+
+message Candle {
+  int64 open_time_ms = 1;
+  // Decimal prices in the instrument's quote asset.
+  string open = 2;
+  string high = 3;
+  string low = 4;
+  string close = 5;
+}

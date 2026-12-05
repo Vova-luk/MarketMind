@@ -15,6 +15,27 @@ import (
 )
 
 func (c *OKXClient) GetHistoricalData(ctx context.Context, query domain.CandlesQuery) ([]domain.Candle, error) {
+	return c.getHistoricalData(ctx, query, nil)
+}
+
+func (c *OKXClient) ListCandlesBefore(ctx context.Context, symbol string, interval domain.CandleInterval, before time.Time, limit int) ([]domain.Candle, error) {
+	var nativeInterval string
+	switch interval {
+	case domain.FiveMinutes:
+		nativeInterval = "5m"
+	case domain.OneHour:
+		nativeInterval = "1H"
+	case domain.FourHours:
+		nativeInterval = "4H"
+	default:
+		return nil, fmt.Errorf("unsupported OKX candle interval: %v", interval)
+	}
+
+	query := domain.CandlesQuery{Symbol: symbol, Interval: nativeInterval, Limit: limit}
+	return c.getHistoricalData(ctx, query, &before)
+}
+
+func (c *OKXClient) getHistoricalData(ctx context.Context, query domain.CandlesQuery, before *time.Time) ([]domain.Candle, error) {
 	if query.Limit < 1 || query.Limit > 300 {
 		return nil, fmt.Errorf("OKX history limit must be between 1 and 300")
 	}
@@ -22,7 +43,9 @@ func (c *OKXClient) GetHistoricalData(ctx context.Context, query domain.CandlesQ
 		"instId": {query.Symbol}, "bar": {query.Interval},
 		"limit": {strconv.Itoa(query.Limit)},
 	}
-	if query.StartTime != nil {
+	if before != nil {
+		params.Set("after", strconv.FormatInt(before.UnixMilli(), 10))
+	} else if query.StartTime != nil {
 		params.Set("before", strconv.FormatInt(query.StartTime.UnixMilli()-1, 10))
 	}
 
@@ -58,6 +81,7 @@ func (c *OKXClient) GetHistoricalData(ctx context.Context, query domain.CandlesQ
 		item := domain.Candle{
 			Time: time.UnixMilli(timestamp).UTC(),
 			Open: candle[1], High: candle[2], Low: candle[3], Close: candle[4],
+			Unconfirmed: len(candle) > 8 && candle[8] == "0",
 		}
 		for j, value := range candle[1:5] {
 			price, ok := new(big.Float).SetString(value)

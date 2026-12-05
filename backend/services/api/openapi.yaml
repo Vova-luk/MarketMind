@@ -190,7 +190,6 @@ paths:
         со свечами 5m, 1h и 4h соответственно. При первом запросе правая граница —
         последний момент закрытия свечи в UTC. Левая граница включается, правая исключается.
         Для загрузки предыдущего окна передайте next_before_ms как before_ms с тем же range.
-        До подключения источника корректный запрос для активной биржи возвращает 501.
       parameters:
       - name: exchange_id
         in: query
@@ -209,7 +208,8 @@ paths:
         in: query
         description: |
           Исключающая правая граница в Unix-миллисекундах. Должна совпадать
-          с границей интервала свечи и быть не позже последнего закрытия.
+          с границей интервала свечи, быть не позже последнего закрытия и оставлять
+          полное окно после начала эпохи Unix.
         schema: {type: integer, format: int64, minimum: 1}
       responses:
         '200':
@@ -222,7 +222,7 @@ paths:
         '404': {$ref: '#/components/responses/NotFound'}
         '500': {$ref: '#/components/responses/InternalError'}
         '501':
-          description: MARKET_CANDLES_NOT_IMPLEMENTED — источник свечей ещё не подключён.
+          description: MARKET_CANDLES_NOT_IMPLEMENTED — версия Exchange-Data не поддерживает метод свечей.
           content:
             application/json:
               schema: {$ref: '#/components/schemas/Error'}

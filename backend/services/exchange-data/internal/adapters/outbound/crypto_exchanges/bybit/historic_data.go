@@ -15,6 +15,23 @@ import (
 )
 
 func (c *BybitClient) GetHistoricalData(ctx context.Context, query domain.CandlesQuery) ([]domain.Candle, error) {
+	return c.getHistoricalData(ctx, query, nil)
+}
+
+func (c *BybitClient) ListCandlesBefore(ctx context.Context, symbol string, interval domain.CandleInterval, before time.Time, limit int) ([]domain.Candle, error) {
+	var nativeInterval string
+	switch interval {
+	case domain.FiveMinutes, domain.OneHour, domain.FourHours:
+		nativeInterval = strconv.FormatInt(int64(time.Duration(interval)/time.Minute), 10)
+	default:
+		return nil, fmt.Errorf("unsupported Bybit candle interval: %v", interval)
+	}
+
+	query := domain.CandlesQuery{Symbol: symbol, Interval: nativeInterval, Limit: limit}
+	return c.getHistoricalData(ctx, query, &before)
+}
+
+func (c *BybitClient) getHistoricalData(ctx context.Context, query domain.CandlesQuery, before *time.Time) ([]domain.Candle, error) {
 	params := url.Values{
 		"category": {"spot"},
 		"symbol":   {query.Symbol},
@@ -22,7 +39,9 @@ func (c *BybitClient) GetHistoricalData(ctx context.Context, query domain.Candle
 		"limit":    {strconv.Itoa(query.Limit)},
 	}
 
-	if query.StartTime != nil {
+	if before != nil {
+		params.Set("end", strconv.FormatInt(before.UnixMilli()-1, 10))
+	} else if query.StartTime != nil {
 		params.Set("start", strconv.FormatInt(query.StartTime.UnixMilli(), 10))
 	}
 

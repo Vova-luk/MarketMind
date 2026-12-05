@@ -28,9 +28,10 @@ type CandlesQuery struct {
 }
 
 type Candle struct {
-	Time  time.Time
-	Open  string
-	High  string
-	Low   string
-	Close string
+	Time        time.Time
+	Open        string
+	High        string
+	Low         string
+	Close       string
+	Unconfirmed bool
 }
