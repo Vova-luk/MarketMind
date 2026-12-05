@@ -32,6 +32,7 @@ type runner interface{ Run(context.Context) error }
 type exchangeClient interface {
 	service.PriceProvider
 	service.SpotProvider
+	service.CandleProvider
 }
 
 type Application struct {
@@ -67,14 +68,21 @@ func New(cfg config.Config, logger *slog.Logger) (*Application, error) {
 		"okx":     okx.NewOKXClient(cfg.Exchanges.OKX, logger),
 	}
 	spotProviders := make(map[string]service.SpotProvider, len(clients))
+	candleProviders := make(map[string]service.CandleProvider, len(clients))
 	for name, client := range clients {
 		spotProviders[name] = client
+		candleProviders[name] = client
 	}
 	search := service.NewSearchService(spotProviders)
+	candles := service.NewCandleService(candleProviders)
 
 	application := &Application{server: srv}
 	if !cfg.Scheduler.Disabled {
-		exchanges, err := pollingProviders(clients, cfg.Scheduler.Exchanges)
+		priceProviders := make(map[string]service.PriceProvider, len(clients))
+		for name, client := range clients {
+			priceProviders[name] = client
+		}
+		exchanges, err := pollingProviders(priceProviders, cfg.Scheduler.Exchanges)
 		if err != nil {
 			return nil, err
 		}
@@ -98,18 +106,16 @@ func New(cfg config.Config, logger *slog.Logger) (*Application, error) {
 	}
 	grpcServer := grpc.NewServer()
 	exchangedata.RegisterMarketSearchServiceServer(grpcServer, grpcadapter.NewSearchHandler(search, logger))
+	exchangedata.RegisterMarketCandlesServiceServer(grpcServer, grpcadapter.NewCandlesHandler(candles, logger))
 	application.grpc = server.NewGRPC(cfg.GRPC, grpcServer, logger)
 	return application, nil
 }
 
-func pollingProviders(clients map[string]exchangeClient, configured []string) (map[string]service.PriceProvider, error) {
-	exchanges := make(map[string]service.PriceProvider, len(clients))
+func pollingProviders(clients map[string]service.PriceProvider, configured []string) (map[string]service.PriceProvider, error) {
 	if configured == nil {
-		for name, client := range clients {
-			exchanges[name] = client
-		}
-		return exchanges, nil
+		return clients, nil
 	}
+	exchanges := make(map[string]service.PriceProvider, len(configured))
 	for _, name := range configured {
 		key := strings.ToLower(strings.TrimSpace(name))
 		client, ok := clients[key]

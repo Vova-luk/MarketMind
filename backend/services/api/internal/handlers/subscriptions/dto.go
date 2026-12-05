@@ -19,8 +19,18 @@ type subscriptionResponse struct {
 
 type detailResponse struct {
 	subscriptionResponse
-	UpdatedAt time.Time       `json:"updated_at"`
-	Alerts    []alertResponse `json:"alerts"`
+	ExchangeID int32           `json:"exchange_id"`
+	ExternalID string          `json:"external_id"`
+	UpdatedAt  time.Time       `json:"updated_at"`
+	Alerts     []alertResponse `json:"alerts"`
+}
+
+type candleResponse struct {
+	OpenTimeMS int64  `json:"open_time_ms"`
+	Open       string `json:"open"`
+	High       string `json:"high"`
+	Low        string `json:"low"`
+	Close      string `json:"close"`
 }
 
 type alertResponse struct {
@@ -54,6 +64,8 @@ func toDetailResponse(detail domainsubscriptions.Detail) detailResponse {
 	}
 	return detailResponse{
 		subscriptionResponse: toSubscriptionResponse(detail.Subscription),
+		ExchangeID:           detail.ExchangeID,
+		ExternalID:           detail.ExternalID,
 		UpdatedAt:            detail.UpdatedAt.UTC(),
 		Alerts:               alerts,
 	}

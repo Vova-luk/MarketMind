@@ -2,6 +2,7 @@ package subscriptions
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/jackc/pgx/v5"
@@ -50,6 +51,22 @@ func (r *Repository) Get(ctx context.Context, telegramUserID, subscriptionID int
 	return r.getDetail(ctx, telegramUserID, subscriptionID, nil, 0)
 }
 
+func (r *Repository) GetMarketReference(ctx context.Context, telegramUserID, subscriptionID int64) (domainsubscriptions.MarketReference, error) {
+	var market domainsubscriptions.MarketReference
+	err := r.pool.QueryRow(ctx, `
+		SELECT e.name, e.is_active, m.external_id
+		`+subscriptionJoins+`
+		WHERE u.telegram_user_id = $1 AND s.id = $2
+	`, telegramUserID, subscriptionID).Scan(&market.Exchange.Name, &market.Exchange.Active, &market.ExternalID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return domainsubscriptions.MarketReference{}, domainsubscriptions.ErrNotFound
+	}
+	if err != nil {
+		return domainsubscriptions.MarketReference{}, fmt.Errorf("get subscription market: %w", err)
+	}
+	return market, nil
+}
+
 func (r *Repository) ListAlerts(ctx context.Context, telegramUserID, subscriptionID int64, limit int, offset int64) ([]domainsubscriptions.Alert, string, error) {
 	detail, err := r.getDetail(ctx, telegramUserID, subscriptionID, &limit, offset)
 	return detail.Alerts, detail.QuoteAsset, err
@@ -57,7 +74,7 @@ func (r *Repository) ListAlerts(ctx context.Context, telegramUserID, subscriptio
 
 func (r *Repository) getDetail(ctx context.Context, telegramUserID, subscriptionID int64, alertLimit *int, alertOffset int64) (domainsubscriptions.Detail, error) {
 	rows, err := r.pool.Query(ctx, `
-		SELECT `+subscriptionColumns+`, m.updated_at,
+		SELECT `+subscriptionColumns+`, m.exchange_id, m.external_id, m.updated_at,
 		       a.id, a.type, a.value::text, a.direction, a.reference_price::text,
 		       (CASE a.type
 		           WHEN $5 THEN a.value
@@ -89,7 +106,7 @@ func (r *Repository) getDetail(ctx context.Context, telegramUserID, subscription
 		var value, referencePrice, targetPrice *string
 		var isActive *bool
 		if err := rows.Scan(&detail.ID, &detail.BaseAsset, &detail.QuoteAsset,
-			&detail.ExchangeName, &detail.Price, &detail.UpdatedAt,
+			&detail.ExchangeName, &detail.Price, &detail.ExchangeID, &detail.ExternalID, &detail.UpdatedAt,
 			&alertID, &alertType, &value, &direction, &referencePrice, &targetPrice, &isActive); err != nil {
 			return domainsubscriptions.Detail{}, fmt.Errorf("scan subscription detail: %w", err)
 		}
