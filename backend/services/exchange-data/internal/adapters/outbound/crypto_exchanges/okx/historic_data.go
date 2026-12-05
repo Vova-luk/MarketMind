@@ -11,18 +11,10 @@ import (
 	"strconv"
 	"time"
 
-	"marketmind/exchange-data/internal/adapters/outbound/crypto_exchanges/okx/dto"
+	"marketmind/exchange-data/internal/domain"
 )
 
-type CandlesQuery struct {
-	Symbol   string
-	Interval string
-	Limit    int
-	Start    *time.Time
-	End      *time.Time
-}
-
-func (c *OKXClient) GetHistoricData(ctx context.Context, query CandlesQuery) ([]dto.OKXHistoricData, error) {
+func (c *OKXClient) GetHistoricalData(ctx context.Context, query domain.CandlesQuery) ([]domain.Candle, error) {
 	if query.Limit < 1 || query.Limit > 300 {
 		return nil, fmt.Errorf("OKX history limit must be between 1 and 300")
 	}
@@ -30,12 +22,10 @@ func (c *OKXClient) GetHistoricData(ctx context.Context, query CandlesQuery) ([]
 		"instId": {query.Symbol}, "bar": {query.Interval},
 		"limit": {strconv.Itoa(query.Limit)},
 	}
-	if query.Start != nil {
-		params.Set("before", strconv.FormatInt(query.Start.UnixMilli()-1, 10))
+	if query.StartTime != nil {
+		params.Set("before", strconv.FormatInt(query.StartTime.UnixMilli()-1, 10))
 	}
-	if query.End != nil {
-		params.Set("after", strconv.FormatInt(query.End.UnixMilli()+1, 10))
-	}
+
 	path := "/api/v5/market/history-candles?" + params.Encode()
 	var response struct {
 		Code    string     `json:"code"`
@@ -56,7 +46,7 @@ func (c *OKXClient) GetHistoricData(ctx context.Context, query CandlesQuery) ([]
 	}
 	candles := response.Data
 
-	result := make([]dto.OKXHistoricData, 0, len(candles))
+	result := make([]domain.Candle, 0, len(candles))
 	for i, candle := range candles {
 		if len(candle) < 5 {
 			return nil, fmt.Errorf("candle %d: expected at least 5 fields, got %d", i, len(candle))
@@ -65,7 +55,7 @@ func (c *OKXClient) GetHistoricData(ctx context.Context, query CandlesQuery) ([]
 		if err != nil {
 			return nil, fmt.Errorf("decode candle %d timestamp: %w", i, err)
 		}
-		item := dto.OKXHistoricData{
+		item := domain.Candle{
 			Time: time.UnixMilli(timestamp).UTC(),
 			Open: candle[1], High: candle[2], Low: candle[3], Close: candle[4],
 		}
@@ -77,6 +67,6 @@ func (c *OKXClient) GetHistoricData(ctx context.Context, query CandlesQuery) ([]
 		}
 		result = append(result, item)
 	}
-	slices.SortFunc(result, func(a, b dto.OKXHistoricData) int { return a.Time.Compare(b.Time) })
+	slices.SortFunc(result, func(a, b domain.Candle) int { return a.Time.Compare(b.Time) })
 	return result, nil
 }

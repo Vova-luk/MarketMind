@@ -16,8 +16,8 @@ import (
 	"testing"
 	"time"
 
-	"marketmind/exchange-data/internal/adapters/outbound/crypto_exchanges/binance/dto"
 	"marketmind/exchange-data/internal/config"
+	"marketmind/exchange-data/internal/domain"
 )
 
 func TestGetHistoricalData(t *testing.T) {
@@ -60,13 +60,13 @@ func TestGetHistoricalData(t *testing.T) {
 				BaseURL: server.URL + "/", Timeout: time.Second, MaxAttempts: 1,
 			}, nil)
 
-			got, err := client.GetHistoricalData(t.Context(), CandlesQuery{
-				Symbol: "BTCUSDT", Interval: "5m", Limit: 288, StartTime: tc.start, EndTime: tc.end,
+			got, err := client.GetHistoricalData(t.Context(), domain.CandlesQuery{
+				Symbol: "BTCUSDT", Interval: "5m", Limit: 288, StartTime: tc.start,
 			})
 			if err != nil {
 				t.Fatal(err)
 			}
-			want := []dto.BinanceHistoricData{
+			want := []domain.Candle{
 				{Time: time.UnixMilli(1700000000123).UTC(), Open: "65000.50000000", High: "66000.12345678", Low: "64000.00000001", Close: "65500.25000000"},
 				{Time: time.UnixMilli(1700000300123).UTC(), Open: "0.00000002", High: "0.00000004", Low: "0.00000001", Close: "0.00000003"},
 			}
@@ -82,7 +82,7 @@ func TestGetHistoricalData(t *testing.T) {
 
 func TestGetHistoricalDataEmptyResponse(t *testing.T) {
 	client, body := stubClient(t, http.StatusOK, `[]`, nil)
-	got, err := client.GetHistoricalData(t.Context(), CandlesQuery{Symbol: "BTCUSDT", Interval: "1h", Limit: 168})
+	got, err := client.GetHistoricalData(t.Context(), domain.CandlesQuery{Symbol: "BTCUSDT", Interval: "1h", Limit: 168})
 	if err != nil || got == nil || len(got) != 0 {
 		t.Fatalf("empty history: got %+v, err=%v; want an empty slice without error", got, err)
 	}
@@ -105,7 +105,7 @@ func TestGetHistoricalDataRejectsMalformedResponse(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			client, body := stubClient(t, http.StatusOK, tc.body, nil)
-			got, err := client.GetHistoricalData(t.Context(), CandlesQuery{Symbol: "BTCUSDT", Interval: "1h", Limit: 168})
+			got, err := client.GetHistoricalData(t.Context(), domain.CandlesQuery{Symbol: "BTCUSDT", Interval: "1h", Limit: 168})
 			if err == nil || !strings.Contains(err.Error(), tc.errorPart) || got != nil {
 				t.Fatalf("got %+v, err=%v; want nil result and error containing %q", got, err, tc.errorPart)
 			}
@@ -135,7 +135,7 @@ func TestGetHistoricalDataRejectsInvalidPrices(t *testing.T) {
 					t.Fatal(err)
 				}
 				client, body := stubClient(t, http.StatusOK, string(data), nil)
-				got, err := client.GetHistoricalData(t.Context(), CandlesQuery{Symbol: "BTCUSDT", Interval: "1h", Limit: 168})
+				got, err := client.GetHistoricalData(t.Context(), domain.CandlesQuery{Symbol: "BTCUSDT", Interval: "1h", Limit: 168})
 				if err == nil || !strings.Contains(err.Error(), fmt.Sprintf("candle 1 field %d", field+1)) || got != nil {
 					t.Fatalf("got %+v, err=%v; want no partial result and error identifying invalid candle and field", got, err)
 				}
@@ -151,7 +151,7 @@ func TestGetHistoricalDataHTTPError(t *testing.T) {
 	for _, status := range []int{http.StatusBadRequest, http.StatusTooManyRequests, http.StatusServiceUnavailable} {
 		t.Run(strconv.Itoa(status), func(t *testing.T) {
 			client, body := stubClient(t, status, `{"code":-1121,"msg":"Invalid symbol."}`, nil)
-			got, err := client.GetHistoricalData(t.Context(), CandlesQuery{Symbol: "BTCUSDT", Interval: "1h", Limit: 168})
+			got, err := client.GetHistoricalData(t.Context(), domain.CandlesQuery{Symbol: "BTCUSDT", Interval: "1h", Limit: 168})
 			if err == nil || !strings.Contains(err.Error(), strconv.Itoa(status)) || got != nil {
 				t.Fatalf("got %+v, err=%v; want nil result and HTTP %d error", got, err, status)
 			}
@@ -166,7 +166,7 @@ func TestGetHistoricalDataPreservesTransportError(t *testing.T) {
 	client := newRetryTestClient(1, 0)
 	want := errors.New("connection unavailable")
 	client.client.Transport = roundTripFunc(func(*http.Request) (*http.Response, error) { return nil, want })
-	got, err := client.GetHistoricalData(t.Context(), CandlesQuery{Symbol: "BTCUSDT", Interval: "1h", Limit: 168})
+	got, err := client.GetHistoricalData(t.Context(), domain.CandlesQuery{Symbol: "BTCUSDT", Interval: "1h", Limit: 168})
 	if !errors.Is(err, want) || got != nil {
 		t.Fatalf("got %+v, err=%v; want wrapped transport error %v", got, err, want)
 	}
@@ -181,7 +181,7 @@ func TestGetHistoricalDataCancellation(t *testing.T) {
 	}))
 	defer server.Close()
 	client := NewBinanceClient(config.ExchangeConfig{BaseURL: server.URL, Timeout: time.Second, MaxAttempts: 1}, nil)
-	got, err := client.GetHistoricalData(ctx, CandlesQuery{Symbol: "BTCUSDT", Interval: "1h", Limit: 168})
+	got, err := client.GetHistoricalData(ctx, domain.CandlesQuery{Symbol: "BTCUSDT", Interval: "1h", Limit: 168})
 	if !errors.Is(err, context.Canceled) || got != nil {
 		t.Fatalf("got %+v, err=%v; want nil result and context.Canceled", got, err)
 	}
