@@ -5,21 +5,45 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"marketmind/exchange-data/internal/domain"
 	"math/big"
 	"net/url"
 	"strconv"
 	"time"
+
+	"marketmind/exchange-data/internal/domain"
 )
 
 func (c *BinanceClient) GetHistoricalData(ctx context.Context, query domain.CandlesQuery) ([]domain.Candle, error) {
+	return c.getHistoricalData(ctx, query, nil)
+}
+
+func (c *BinanceClient) ListCandlesBefore(ctx context.Context, symbol string, interval domain.CandleInterval, before time.Time, limit int) ([]domain.Candle, error) {
+	var nativeInterval string
+	switch interval {
+	case domain.FiveMinutes:
+		nativeInterval = "5m"
+	case domain.OneHour:
+		nativeInterval = "1h"
+	case domain.FourHours:
+		nativeInterval = "4h"
+	default:
+		return nil, fmt.Errorf("unsupported Binance candle interval: %v", interval)
+	}
+
+	query := domain.CandlesQuery{Symbol: symbol, Interval: nativeInterval, Limit: limit}
+	return c.getHistoricalData(ctx, query, &before)
+}
+
+func (c *BinanceClient) getHistoricalData(ctx context.Context, query domain.CandlesQuery, before *time.Time) ([]domain.Candle, error) {
 	params := url.Values{
 		"symbol":   {query.Symbol},
 		"interval": {query.Interval},
 		"limit":    {strconv.Itoa(query.Limit)},
 	}
 
-	if query.StartTime != nil {
+	if before != nil {
+		params.Set("endTime", strconv.FormatInt(before.UnixMilli()-1, 10))
+	} else if query.StartTime != nil {
 		params.Set("startTime", strconv.FormatInt(query.StartTime.UnixMilli(), 10))
 	}
 
