@@ -374,21 +374,23 @@ paths:
         подписка возвращает 404 SUBSCRIPTION_NOT_FOUND. Для отключённой биржи возвращается
         404 EXCHANGE_NOT_FOUND.
         Режимы 1d, 7d и 30d дают окна длительностью 24, 168 и 720 часов
-        со свечами 5m, 1h и 4h соответственно. При первом запросе правая граница —
-        последний момент закрытия свечи в UTC. Левая граница включается, правая исключается.
-        Для загрузки предыдущего окна передайте next_before_ms как before_ms с тем же range.
+        со свечами 5m, 1h и 4h соответственно. Без start_ms окно заканчивается
+        на последней границе закрытой свечи в UTC. Левая граница включается, правая исключается.
+        Для предыдущего окна передайте start_ms за вычетом window_ms. Для следующего
+        прибавьте window_ms к start_ms. В обоих случаях используйте тот же range.
+        При листании вправо используйте начало первого окна как предел.
       parameters:
       - name: range
         in: query
         required: true
         schema: {type: string, enum: [1d, 7d, 30d]}
-      - name: before_ms
+      - name: start_ms
         in: query
         description: |
-          Исключающая правая граница в Unix-миллисекундах. Должна совпадать
-          с границей интервала свечи, быть не позже последнего закрытия и оставлять
-          полное окно после начала эпохи Unix.
-        schema: {type: integer, format: int64, minimum: 1}
+          Включающая левая граница окна в Unix-миллисекундах. Должна совпадать
+          с границей интервала свечи. Полное окно должно завершиться не позже последнего закрытия.
+          При открытии или обновлении графика опустите параметр, чтобы получить самое свежее окно.
+        schema: {type: integer, format: int64, minimum: 0}
       responses:
         '200':
           description: Свечи от старых к новым, без повторов по времени открытия.
@@ -943,18 +945,24 @@ components:
             null.
     CandlePage:
       type: object
-      required: [interval, candles, next_before_ms]
+      required: [start_ms, window_ms, interval, candles, has_older]
       properties:
+        start_ms:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Начало окна в Unix-миллисекундах, включая пустые окна.
+        window_ms:
+          type: integer
+          format: int64
+          description: Длительность окна в миллисекундах. Используется как шаг листания.
         interval: {type: string, enum: [5m, 1h, 4h]}
         candles:
           type: array
           items: {$ref: '#/components/schemas/Candle'}
-        next_before_ms:
-          type: [integer, 'null']
-          format: int64
-          description: |
-            Правая граница предыдущего окна в Unix-миллисекундах или null,
-            если более ранних свечей нет. Даже пустое окно может содержать курсор.
+        has_older:
+          type: boolean
+          description: Есть ли свечи раньше start_ms. Может быть true даже для пустого окна.
     Candle:
       type: object
       required: [open_time_ms, open, high, low, close]

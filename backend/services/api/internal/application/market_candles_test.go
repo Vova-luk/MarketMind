@@ -2,6 +2,7 @@ package application
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"log/slog"
@@ -79,8 +80,11 @@ func TestSubscriptionCandlesRoute(t *testing.T) {
 		{candlesPath + "?range=1d&exchange_id=7", ownerID, http.StatusBadRequest, "VALIDATION_ERROR"},
 		{candlesPath + "?range=1d&external_id=BTC-USDT", ownerID, http.StatusBadRequest, "VALIDATION_ERROR"},
 		{candlesPath + "?range=90d", ownerID, http.StatusBadRequest, "VALIDATION_ERROR"},
-		{candlesPath + "?range=1d&before_ms=1735689600001", ownerID, http.StatusBadRequest, "VALIDATION_ERROR"},
-		{candlesPath + "?range=1d&before_ms=", ownerID, http.StatusBadRequest, "VALIDATION_ERROR"},
+		{candlesPath + "?range=1d&start_ms=1735689600001", ownerID, http.StatusBadRequest, "VALIDATION_ERROR"},
+		{candlesPath + "?range=1d&start_ms=4102444800000", ownerID, http.StatusBadRequest, "VALIDATION_ERROR"},
+		{candlesPath + "?range=1d&start_ms=-1", ownerID, http.StatusBadRequest, "VALIDATION_ERROR"},
+		{candlesPath + "?range=1d&start_ms=", ownerID, http.StatusBadRequest, "VALIDATION_ERROR"},
+		{candlesPath + "?range=1d&before_ms=1735689600000", ownerID, http.StatusBadRequest, "VALIDATION_ERROR"},
 		{candlesPath + "?range=1d&range=7d", ownerID, http.StatusBadRequest, "VALIDATION_ERROR"},
 		{"/api/v1/markets/candles?range=1d", ownerID, http.StatusNotFound, ""},
 	} {
@@ -96,62 +100,89 @@ func TestSubscriptionCandlesRoute(t *testing.T) {
 		}
 	}
 
-	firstTo := time.Date(2025, time.January, 2, 0, 0, 0, 0, time.UTC)
+	type candleWindowResponse struct {
+		StartMS  int64  `json:"start_ms"`
+		WindowMS int64  `json:"window_ms"`
+		Interval string `json:"interval"`
+		HasOlder bool   `json:"has_older"`
+		Candles  []struct {
+			OpenTimeMS int64  `json:"open_time_ms"`
+			Open       string `json:"open"`
+		} `json:"candles"`
+	}
+	readPage := func(t *testing.T, res *httptest.ResponseRecorder) candleWindowResponse {
+		t.Helper()
+		var page candleWindowResponse
+		if err := json.Unmarshal(res.Body.Bytes(), &page); err != nil || res.Code != http.StatusOK {
+			t.Fatalf("got %d %s, error %v, want 200 with a candle page", res.Code, res.Body, err)
+		}
+		return page
+	}
+
+	t.Run("latest", func(t *testing.T) {
+		const step = 5 * time.Minute
+		const span = 24 * time.Hour
+		var startMS int64
+		client := candleRPCFunc(func(_ context.Context, req *exchangedatapb.GetCandlesRequest) (*exchangedatapb.GetCandlesResponse, error) {
+			if req.StartMs == nil || req.GetCandleCount() != 288 {
+				t.Fatalf("incorrect RPC window: %v", req)
+			}
+			startMS = req.GetStartMs()
+			return &exchangedatapb.GetCandlesResponse{}, nil
+		})
+		earliest := time.Now().UTC().Truncate(step).Add(-span).UnixMilli()
+		page := readPage(t, request(client, candlesPath+"?range=1d", ownerID))
+		latest := time.Now().UTC().Truncate(step).Add(-span).UnixMilli()
+		if startMS < earliest || startMS > latest || startMS%step.Milliseconds() != 0 ||
+			page.StartMS != startMS || page.WindowMS != span.Milliseconds() || page.Interval != "5m" {
+			t.Fatalf("incorrect latest window: %+v, RPC start %d, start bounds [%d, %d]", page, startMS, earliest, latest)
+		}
+	})
+
+	firstStart := time.Date(2025, time.January, 2, 0, 0, 0, 0, time.UTC)
 	for _, tc := range []struct {
 		mode     string
 		interval string
 		rpc      exchangedatapb.CandleInterval
 		span     time.Duration
+		count    int32
 	}{
-		{"1d", "5m", exchangedatapb.CandleInterval_CANDLE_INTERVAL_5_MINUTES, 24 * time.Hour},
-		{"7d", "1h", exchangedatapb.CandleInterval_CANDLE_INTERVAL_1_HOUR, 7 * 24 * time.Hour},
-		{"30d", "4h", exchangedatapb.CandleInterval_CANDLE_INTERVAL_4_HOURS, 30 * 24 * time.Hour},
+		{"1d", "5m", exchangedatapb.CandleInterval_CANDLE_INTERVAL_5_MINUTES, 24 * time.Hour, 288},
+		{"7d", "1h", exchangedatapb.CandleInterval_CANDLE_INTERVAL_1_HOUR, 7 * 24 * time.Hour, 168},
+		{"30d", "4h", exchangedatapb.CandleInterval_CANDLE_INTERVAL_4_HOURS, 30 * 24 * time.Hour, 180},
 	} {
 		t.Run(tc.mode, func(t *testing.T) {
-			firstFrom := firstTo.Add(-tc.span)
-			lastTo := firstFrom.Add(-tc.span)
-			candleAt := func(openTimeMS int64) *exchangedatapb.Candle {
-				return &exchangedatapb.Candle{OpenTimeMs: openTimeMS, Open: "1.00001", High: "2", Low: "0.99", Close: "1.5"}
-			}
+			emptyStart := firstStart.Add(-tc.span).UnixMilli()
+			oldestStart := firstStart.Add(-3 * tc.span).UnixMilli()
 			client := candleRPCFunc(func(ctx context.Context, req *exchangedatapb.GetCandlesRequest) (*exchangedatapb.GetCandlesResponse, error) {
 				if req.GetExchangeName() != "OKX" || req.GetExternalId() != "BTC-USDT" || req.GetInterval() != tc.rpc {
 					t.Fatalf("unexpected RPC request: %v", req)
 				}
-				if _, ok := ctx.Deadline(); !ok || req.GetToMs()-req.GetFromMs() != tc.span.Milliseconds() {
+				if _, ok := ctx.Deadline(); !ok || req.StartMs == nil || req.GetCandleCount() != tc.count {
 					t.Fatalf("incorrect RPC window or missing deadline: %v", req)
 				}
-				switch req.GetToMs() {
-				case firstTo.UnixMilli():
-					return &exchangedatapb.GetCandlesResponse{
-						Candles:  []*exchangedatapb.Candle{candleAt(req.GetFromMs())},
-						HasOlder: true,
-					}, nil
-				case firstFrom.UnixMilli():
-					return &exchangedatapb.GetCandlesResponse{HasOlder: true}, nil
-				case lastTo.UnixMilli():
-					return &exchangedatapb.GetCandlesResponse{Candles: []*exchangedatapb.Candle{candleAt(req.GetFromMs())}}, nil
-				default:
-					t.Fatalf("unexpected upper bound: %v", req.GetToMs())
-					return nil, nil
+				startMS := req.GetStartMs()
+				page := &exchangedatapb.GetCandlesResponse{HasOlder: startMS > oldestStart}
+				if startMS != emptyStart {
+					page.Candles = []*exchangedatapb.Candle{{OpenTimeMs: startMS, Open: "1.00001", High: "2", Low: "0.99", Close: "1.5"}}
 				}
+				return page, nil
 			})
-			query := candlesPath + "?range=" + tc.mode + "&before_ms="
-			res := request(client, query+fmt.Sprint(firstTo.UnixMilli()), ownerID)
-			want := fmt.Sprintf(`{"interval":%q,"candles":[{"open_time_ms":%d,"open":"1.00001","high":"2","low":"0.99","close":"1.5"}],"next_before_ms":%d}`,
-				tc.interval, firstFrom.UnixMilli(), firstFrom.UnixMilli())
-			if res.Code != http.StatusOK || strings.TrimSpace(res.Body.String()) != want {
-				t.Fatalf("got %d %s, want 200 %s", res.Code, res.Body, want)
-			}
-			res = request(client, query+fmt.Sprint(firstFrom.UnixMilli()), ownerID)
-			want = fmt.Sprintf(`{"interval":%q,"candles":[],"next_before_ms":%d}`, tc.interval, lastTo.UnixMilli())
-			if res.Code != http.StatusOK || strings.TrimSpace(res.Body.String()) != want {
-				t.Fatalf("got %d %s, want 200 %s", res.Code, res.Body, want)
-			}
-			res = request(client, query+fmt.Sprint(lastTo.UnixMilli()), ownerID)
-			want = fmt.Sprintf(`{"interval":%q,"candles":[{"open_time_ms":%d,"open":"1.00001","high":"2","low":"0.99","close":"1.5"}],"next_before_ms":null}`,
-				tc.interval, lastTo.Add(-tc.span).UnixMilli())
-			if res.Code != http.StatusOK || strings.TrimSpace(res.Body.String()) != want {
-				t.Fatalf("got %d %s, want 200 %s", res.Code, res.Body, want)
+			startMS := firstStart.UnixMilli()
+			for _, movement := range []int64{0, -1, -1, -1, 1} {
+				startMS += movement * tc.span.Milliseconds()
+				path := fmt.Sprintf("%s?range=%s&start_ms=%d", candlesPath, tc.mode, startMS)
+				page := readPage(t, request(client, path, ownerID))
+				if page.StartMS != startMS || page.Interval != tc.interval || page.WindowMS != tc.span.Milliseconds() || page.HasOlder != (startMS > oldestStart) {
+					t.Fatalf("incorrect candle page for start %d: %+v", startMS, page)
+				}
+				if startMS == emptyStart {
+					if page.Candles == nil || len(page.Candles) != 0 {
+						t.Fatalf("expected an empty candle array: %+v", page)
+					}
+				} else if len(page.Candles) != 1 || page.Candles[0].OpenTimeMS != startMS || page.Candles[0].Open != "1.00001" {
+					t.Fatalf("incorrect candle for start %d: %+v", startMS, page.Candles)
+				}
 			}
 		})
 	}

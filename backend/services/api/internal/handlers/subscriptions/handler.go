@@ -128,16 +128,19 @@ func (h *Handler) Candles(w http.ResponseWriter, r *http.Request) {
 			Close:      item.Close,
 		})
 	}
-	var nextBeforeMS *int64
-	if page.HasOlder {
-		beforeMS := window.From.UnixMilli()
-		nextBeforeMS = &beforeMS
-	}
 	httpresponse.WriteJSON(w, http.StatusOK, struct {
-		Interval     marketservice.CandleInterval `json:"interval"`
-		Candles      []candleResponse             `json:"candles"`
-		NextBeforeMS *int64                       `json:"next_before_ms"`
-	}{Interval: window.Interval, Candles: candles, NextBeforeMS: nextBeforeMS})
+		StartMS  int64            `json:"start_ms"`
+		WindowMS int64            `json:"window_ms"`
+		Interval string           `json:"interval"`
+		Candles  []candleResponse `json:"candles"`
+		HasOlder bool             `json:"has_older"`
+	}{
+		StartMS:  window.Start.UnixMilli(),
+		WindowMS: window.Duration().Milliseconds(),
+		Interval: window.Interval.String(),
+		Candles:  candles,
+		HasOlder: page.HasOlder,
+	})
 }
 
 func readCandlesQuery(raw string, now time.Time) (marketservice.CandleWindow, bool) {
@@ -146,32 +149,33 @@ func readCandlesQuery(raw string, now time.Time) (marketservice.CandleWindow, bo
 		return marketservice.CandleWindow{}, false
 	}
 	for key, values := range params {
-		if len(values) != 1 || (key != "range" && key != "before_ms") {
+		if len(values) != 1 || (key != "range" && key != "start_ms") {
 			return marketservice.CandleWindow{}, false
 		}
 	}
 
-	var interval marketservice.CandleInterval
-	var step, span time.Duration
+	var window marketservice.CandleWindow
 	switch params.Get("range") {
 	case "1d":
-		interval, step, span = marketservice.FiveMinutes, 5*time.Minute, 24*time.Hour
+		window.Interval, window.Count = marketservice.FiveMinutes, 288
 	case "7d":
-		interval, step, span = marketservice.OneHour, time.Hour, 7*24*time.Hour
+		window.Interval, window.Count = marketservice.OneHour, 168
 	case "30d":
-		interval, step, span = marketservice.FourHours, 4*time.Hour, 30*24*time.Hour
+		window.Interval, window.Count = marketservice.FourHours, 180
 	default:
 		return marketservice.CandleWindow{}, false
 	}
-	to := now.UTC().Truncate(step)
-	if params.Has("before_ms") {
-		beforeMS, err := strconv.ParseInt(params.Get("before_ms"), 10, 64)
-		if err != nil || beforeMS < span.Milliseconds() || beforeMS > to.UnixMilli() || beforeMS%step.Milliseconds() != 0 {
+	step := time.Duration(window.Interval)
+	latestStart := now.UTC().Truncate(step).Add(-window.Duration())
+	window.Start = latestStart
+	if params.Has("start_ms") {
+		startMS, err := strconv.ParseInt(params.Get("start_ms"), 10, 64)
+		if err != nil || startMS < 0 || startMS > latestStart.UnixMilli() || startMS%step.Milliseconds() != 0 {
 			return marketservice.CandleWindow{}, false
 		}
-		to = time.UnixMilli(beforeMS).UTC()
+		window.Start = time.UnixMilli(startMS).UTC()
 	}
-	return marketservice.CandleWindow{Interval: interval, From: to.Add(-span), To: to}, true
+	return window, true
 }
 
 func (h *Handler) Delete(w http.ResponseWriter, r *http.Request) {

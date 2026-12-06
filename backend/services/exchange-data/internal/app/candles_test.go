@@ -81,7 +81,8 @@ func TestCandlesThroughGRPC(t *testing.T) {
 			cases = append(cases, testCase{
 				name: exchange.name + "/" + exchange.intervals[i],
 				request: &exchangedata.GetCandlesRequest{
-					ExchangeName: exchange.name, ExternalId: exchange.symbol, Interval: mode.interval, FromMs: from, ToMs: to,
+					ExchangeName: exchange.name, ExternalId: exchange.symbol, Interval: mode.interval,
+					StartMs: proto.Int64(from), CandleCount: int32(mode.count),
 				},
 				response: &exchangedata.GetCandlesResponse{Candles: want, HasOlder: hasOlder},
 			})
@@ -106,9 +107,21 @@ func TestCandlesThroughGRPC(t *testing.T) {
 			}
 		})
 	}
-	invalid := proto.CloneOf(cases[0].request)
-	invalid.ToMs++
-	if _, err := client.GetCandles(ctx, invalid); status.Code(err) != codes.InvalidArgument {
-		t.Fatalf("misaligned window returned %v", err)
+	for _, tc := range []struct {
+		name   string
+		update func(*exchangedata.GetCandlesRequest)
+	}{
+		{"missing start", func(req *exchangedata.GetCandlesRequest) { req.StartMs = nil }},
+		{"misaligned start", func(req *exchangedata.GetCandlesRequest) { req.StartMs = proto.Int64(req.GetStartMs() + 1) }},
+		{"zero count", func(req *exchangedata.GetCandlesRequest) { req.CandleCount = 0 }},
+		{"count above maximum", func(req *exchangedata.GetCandlesRequest) { req.CandleCount = 301 }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			invalid := proto.CloneOf(cases[0].request)
+			tc.update(invalid)
+			if _, err := client.GetCandles(ctx, invalid); status.Code(err) != codes.InvalidArgument {
+				t.Fatalf("expected invalid argument, got %v", err)
+			}
+		})
 	}
 }

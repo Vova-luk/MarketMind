@@ -16,19 +16,23 @@ enum CandleInterval {
 }
 
 message GetCandlesRequest {
+  reserved 5;
+  reserved "to_ms";
+
   string exchange_name = 1;
   // Spot instrument identifier in the exchange's original format.
   string external_id = 2;
   CandleInterval interval = 3;
-  // UTC interval boundaries in Unix milliseconds. The window spans at most 300 intervals.
-  int64 from_ms = 4; // Inclusive.
-  int64 to_ms = 5;   // Exclusive, at or before the current interval's open time.
+  // Required inclusive UTC interval boundary in Unix milliseconds.
+  optional int64 start_ms = 4;
+  // Number of intervals in the window (1 through 300).
+  int32 candle_count = 6;
 }
 
 message GetCandlesResponse {
   // Closed candles, sorted by open_time_ms without duplicates.
   repeated Candle candles = 1;
-  bool has_older = 2; // The exchange has candles before from_ms.
+  bool has_older = 2; // The exchange has candles before start_ms.
 }
 
 message Candle {

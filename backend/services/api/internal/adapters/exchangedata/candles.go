@@ -35,9 +35,13 @@ func (c *Candles) GetCandles(ctx context.Context, exchangeName, externalID strin
 	}
 	ctx, cancel := context.WithTimeout(ctx, c.timeout)
 	defer cancel()
+	startMS := window.Start.UnixMilli()
 	response, err := c.client.GetCandles(ctx, &exchangedata.GetCandlesRequest{
-		ExchangeName: exchangeName, ExternalId: externalID, Interval: interval,
-		FromMs: window.From.UnixMilli(), ToMs: window.To.UnixMilli(),
+		ExchangeName: exchangeName,
+		ExternalId:   externalID,
+		Interval:     interval,
+		StartMs:      &startMS,
+		CandleCount:  window.Count,
 	})
 	if status.Code(err) == codes.Unimplemented {
 		return marketservice.CandlePage{}, fmt.Errorf("%w: %w", marketservice.ErrCandlesNotImplemented, err)

@@ -15,18 +15,35 @@ var (
 	ErrCandlesUnavailable    = errors.New("candle history unavailable")
 )
 
-type CandleInterval string
+type CandleInterval time.Duration
 
 const (
-	FiveMinutes CandleInterval = "5m"
-	OneHour     CandleInterval = "1h"
-	FourHours   CandleInterval = "4h"
+	FiveMinutes CandleInterval = CandleInterval(5 * time.Minute)
+	OneHour     CandleInterval = CandleInterval(time.Hour)
+	FourHours   CandleInterval = CandleInterval(4 * time.Hour)
 )
+
+func (i CandleInterval) String() string {
+	switch i {
+	case FiveMinutes:
+		return "5m"
+	case OneHour:
+		return "1h"
+	case FourHours:
+		return "4h"
+	default:
+		return time.Duration(i).String()
+	}
+}
 
 type CandleWindow struct {
 	Interval CandleInterval
-	From     time.Time
-	To       time.Time
+	Start    time.Time
+	Count    int32
+}
+
+func (w CandleWindow) Duration() time.Duration {
+	return time.Duration(w.Interval) * time.Duration(w.Count)
 }
 
 type Candle struct {
@@ -43,8 +60,8 @@ type CandlePage struct {
 }
 
 type CandleSource interface {
-	// GetCandles returns closed candles with open times in [From, To), sorted and unique by open time.
-	// HasOlder reports whether there is available history before From.
+	// GetCandles returns closed candles within the window, sorted and unique by open time.
+	// HasOlder reports whether there is available history before the window's start.
 	GetCandles(ctx context.Context, exchangeName, externalID string, window CandleWindow) (CandlePage, error)
 }
 

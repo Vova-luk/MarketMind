@@ -36,10 +36,13 @@ func (h *CandlesHandler) GetCandles(ctx context.Context, req *exchangedata.GetCa
 	default:
 		return nil, status.Error(codes.InvalidArgument, "Unsupported candle interval")
 	}
+	if req.StartMs == nil {
+		return nil, status.Error(codes.InvalidArgument, "Candle window start is required")
+	}
 	page, err := h.candles.GetCandles(ctx, req.GetExchangeName(), req.GetExternalId(), service.CandleWindow{
 		Interval: interval,
-		From:     time.UnixMilli(req.GetFromMs()),
-		To:       time.UnixMilli(req.GetToMs()),
+		Start:    time.UnixMilli(req.GetStartMs()),
+		Count:    req.GetCandleCount(),
 	})
 	switch {
 	case errors.Is(err, service.ErrUnknownExchange):

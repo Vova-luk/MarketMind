@@ -32,8 +32,8 @@ func NewCandleService(exchanges map[string]CandleHistoryProvider) *CandleService
 
 type CandleWindow struct {
 	Interval domain.CandleInterval
-	From     time.Time
-	To       time.Time
+	Start    time.Time
+	Count    int32
 }
 
 type CandlePage struct {
@@ -59,13 +59,16 @@ func (s *CandleService) GetCandles(ctx context.Context, exchangeName, externalID
 		}) {
 		return CandlePage{}, ErrInvalidCandleQuery
 	}
-	from, to := window.From.UTC(), window.To.UTC()
-	if from.UnixMilli() < 0 || !from.Before(to) || !from.Equal(from.Truncate(step)) || !to.Equal(to.Truncate(step)) ||
-		to.After(time.Now()) || to.Sub(from) > maxCandleIntervals*step {
+	from := window.Start.UTC()
+	if window.Count < 1 || window.Count > maxCandleIntervals || from.UnixMilli() < 0 || !from.Equal(from.Truncate(step)) {
+		return CandlePage{}, ErrInvalidCandleQuery
+	}
+	to := from.Add(step * time.Duration(window.Count))
+	if to.After(time.Now()) {
 		return CandlePage{}, ErrInvalidCandleQuery
 	}
 
-	candles, err := exchange.ListCandlesBefore(ctx, externalID, window.Interval, to, int(to.Sub(from)/step))
+	candles, err := exchange.ListCandlesBefore(ctx, externalID, window.Interval, to, int(window.Count))
 	if err != nil {
 		return CandlePage{}, fmt.Errorf("load %s candles: %w", name, err)
 	}
