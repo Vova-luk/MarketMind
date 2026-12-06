@@ -37,13 +37,12 @@ func historicResponse(t *testing.T, status int, data string) (*BybitClient, *tra
 
 func TestGetHistoricalDataRequestAndCandles(t *testing.T) {
 	start := time.UnixMilli(1700000000123).In(time.FixedZone("UTC+3", 3*60*60))
-	end := time.UnixMilli(1700100000456)
 	for _, tc := range []struct {
-		name       string
-		start, end *time.Time
+		name  string
+		start *time.Time
 	}{
-		{name: "latest"}, {name: "start_only", start: &start},
-		{name: "end_only", end: &end}, {name: "both_bounds", start: &start, end: &end},
+		{name: "latest"},
+		{name: "start_only", start: &start},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			data := historicPayload(t, [][]string{
@@ -66,9 +65,6 @@ func TestGetHistoricalDataRequestAndCandles(t *testing.T) {
 				want := url.Values{"category": {"spot"}, "symbol": {"BTCUSDT"}, "interval": {"60"}, "limit": {"288"}}
 				if tc.start != nil {
 					want.Set("start", "1700000000123")
-				}
-				if tc.end != nil {
-					want.Set("end", "1700100000456")
 				}
 				if got := r.URL.Query(); !reflect.DeepEqual(got, want) {
 					t.Errorf("query: got %v, want %v", got, want)

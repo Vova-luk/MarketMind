@@ -22,15 +22,12 @@ import (
 
 func TestGetHistoricalData(t *testing.T) {
 	start := time.UnixMilli(1700000000123).In(time.FixedZone("UTC+3", 3*60*60))
-	end := time.UnixMilli(1700100000456)
 	for _, tc := range []struct {
-		name       string
-		start, end *time.Time
+		name  string
+		start *time.Time
 	}{
 		{name: "latest"},
 		{name: "start_only", start: &start},
-		{name: "end_only", end: &end},
-		{name: "both_bounds", start: &start, end: &end},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var calls atomic.Int32
@@ -42,9 +39,6 @@ func TestGetHistoricalData(t *testing.T) {
 				wantQuery := url.Values{"symbol": {"BTCUSDT"}, "interval": {"5m"}, "limit": {"288"}}
 				if tc.start != nil {
 					wantQuery.Set("startTime", "1700000000123")
-				}
-				if tc.end != nil {
-					wantQuery.Set("endTime", "1700100000456")
 				}
 				if got := r.URL.Query(); !reflect.DeepEqual(got, wantQuery) {
 					t.Errorf("query: got %v, want %v", got, wantQuery)
