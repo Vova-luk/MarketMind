@@ -5,24 +5,14 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"marketmind/exchange-data/internal/adapters/outbound/crypto_exchanges/binance/dto"
+	"marketmind/exchange-data/internal/domain"
 	"math/big"
 	"net/url"
 	"strconv"
 	"time"
 )
 
-type CandlesQuery struct {
-	Symbol   string
-	Interval string
-
-	Limit int
-
-	StartTime *time.Time
-	EndTime   *time.Time
-}
-
-func (c *BinanceClient) GetHistoricalData(ctx context.Context, query CandlesQuery) ([]dto.BinanceHistoricData, error) {
+func (c *BinanceClient) GetHistoricalData(ctx context.Context, query domain.CandlesQuery) ([]domain.Candle, error) {
 	params := url.Values{
 		"symbol":   {query.Symbol},
 		"interval": {query.Interval},
@@ -31,9 +21,6 @@ func (c *BinanceClient) GetHistoricalData(ctx context.Context, query CandlesQuer
 
 	if query.StartTime != nil {
 		params.Set("startTime", strconv.FormatInt(query.StartTime.UnixMilli(), 10))
-	}
-	if query.EndTime != nil {
-		params.Set("endTime", strconv.FormatInt(query.EndTime.UnixMilli(), 10))
 	}
 
 	path := "/api/v3/klines?" + params.Encode()
@@ -46,7 +33,7 @@ func (c *BinanceClient) GetHistoricalData(ctx context.Context, query CandlesQuer
 		return nil, fmt.Errorf("get historical data: %w", err)
 	}
 
-	result := make([]dto.BinanceHistoricData, 0, len(response))
+	result := make([]domain.Candle, 0, len(response))
 	for ind, candle := range response {
 		if len(candle) < 5 {
 			return nil, fmt.Errorf("candle %d: expected at least 5 fields, got %d", ind, len(candle))
@@ -57,7 +44,7 @@ func (c *BinanceClient) GetHistoricalData(ctx context.Context, query CandlesQuer
 			return nil, fmt.Errorf("decode candle %d timestamp: %w", ind, err)
 		}
 
-		var item dto.BinanceHistoricData
+		var item domain.Candle
 		for j, target := range []*string{&item.Open, &item.High, &item.Low, &item.Close} {
 			if err := json.Unmarshal(candle[j+1], target); err != nil {
 				return nil, fmt.Errorf(

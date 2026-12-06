@@ -18,14 +18,6 @@ type exchangeResult struct {
 	err    error
 }
 
-type PriceProvider interface {
-	GetPrices(ctx context.Context, symbols []string) (*domain.Market, error)
-}
-
-type Publisher interface {
-	SendPriceChecked(ctx context.Context, event events.PricesCheckedEvent) error
-}
-
 type Service struct {
 	exchanges    map[string]PriceProvider
 	publisher    Publisher

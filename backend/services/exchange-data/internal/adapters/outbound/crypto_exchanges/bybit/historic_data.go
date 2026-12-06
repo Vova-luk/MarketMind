@@ -11,20 +11,10 @@ import (
 	"strconv"
 	"time"
 
-	"marketmind/exchange-data/internal/adapters/outbound/crypto_exchanges/bybit/dto"
+	"marketmind/exchange-data/internal/domain"
 )
 
-type CandlesQuery struct {
-	Symbol   string
-	Interval string
-
-	Limit int
-
-	Start *time.Time
-	End   *time.Time
-}
-
-func (c *BybitClient) GetHistoricData(ctx context.Context, query CandlesQuery) ([]dto.BybitHistoricData, error) {
+func (c *BybitClient) GetHistoricalData(ctx context.Context, query domain.CandlesQuery) ([]domain.Candle, error) {
 	params := url.Values{
 		"category": {"spot"},
 		"symbol":   {query.Symbol},
@@ -32,11 +22,8 @@ func (c *BybitClient) GetHistoricData(ctx context.Context, query CandlesQuery) (
 		"limit":    {strconv.Itoa(query.Limit)},
 	}
 
-	if query.Start != nil {
-		params.Set("start", strconv.FormatInt(query.Start.UnixMilli(), 10))
-	}
-	if query.End != nil {
-		params.Set("end", strconv.FormatInt(query.End.UnixMilli(), 10))
+	if query.StartTime != nil {
+		params.Set("start", strconv.FormatInt(query.StartTime.UnixMilli(), 10))
 	}
 
 	path := "/v5/market/kline?" + params.Encode()
@@ -68,7 +55,7 @@ func (c *BybitClient) GetHistoricData(ctx context.Context, query CandlesQuery) (
 		return nil, fmt.Errorf("Bybit response is missing result.list")
 	}
 
-	result := make([]dto.BybitHistoricData, 0, len(response.Result.List))
+	result := make([]domain.Candle, 0, len(response.Result.List))
 	for ind, candle := range response.Result.List {
 		if len(candle) < 5 {
 			return nil, fmt.Errorf("candle %d: expected at least 5 fields, got %d", ind, len(candle))
@@ -79,7 +66,7 @@ func (c *BybitClient) GetHistoricData(ctx context.Context, query CandlesQuery) (
 			return nil, fmt.Errorf("decode candle %d timestamp: %w", ind, err)
 		}
 
-		item := dto.BybitHistoricData{
+		item := domain.Candle{
 			Time:  time.UnixMilli(timestamp).UTC(),
 			Open:  candle[1],
 			High:  candle[2],
@@ -96,7 +83,7 @@ func (c *BybitClient) GetHistoricData(ctx context.Context, query CandlesQuery) (
 		result = append(result, item)
 	}
 
-	slices.SortFunc(result, func(a, b dto.BybitHistoricData) int {
+	slices.SortFunc(result, func(a, b domain.Candle) int {
 		return a.Time.Compare(b.Time)
 	})
 	return result, nil
