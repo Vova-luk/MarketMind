@@ -7,3 +7,86 @@ body {
   -webkit-tap-highlight-color: transparent;
   overflow-x: hidden;
 }
+
+.candle-slider {
+  appearance: none;
+  -webkit-appearance: none;
+
+  width: 100%;
+  height: 36px;
+
+  background: transparent;
+  cursor: pointer;
+
+  margin: 0;
+  touch-action: pan-y;
+}
+
+
+.candle-slider::-webkit-slider-runnable-track {
+  height: 5px;
+  border-radius: 999px;
+
+  background: linear-gradient(
+    to right,
+    #3b82f6 0%,
+    #3b82f6 var(--progress, 0%),
+    #e5e7eb var(--progress, 0%),
+    #e5e7eb 100%
+  );
+}
+
+
+
+.candle-slider::-webkit-slider-thumb {
+  appearance: none;
+  -webkit-appearance: none;
+
+  width: 22px;
+  height: 22px;
+
+  margin-top: -8.5px;
+
+  border-radius: 50%;
+  border: 2px solid white;
+  background: #3b82f6;
+
+  box-shadow: 0 1px 5px rgba(0, 0, 0, 0.18);
+}
+
+
+.candle-slider::-moz-range-track {
+  height: 5px;
+  border-radius: 999px;
+  background: #e5e7eb;
+}
+
+.candle-slider::-moz-range-progress {
+  height: 5px;
+  border-radius: 999px;
+  background: #3b82f6;
+}
+
+.candle-slider::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+
+  border: 2px solid white;
+  border-radius: 50%;
+
+  background: #3b82f6;
+  box-shadow: 0 1px 5px rgba(0, 0, 0, 0.18);
+}
+
+
+
+.candle-slider:focus-visible {
+  outline: 2px solid #93c5fd;
+  outline-offset: 3px;
+  border-radius: 8px;
+}
+
+.candle-slider:disabled {
+  opacity: 0.4;
+  cursor: default;
+}

@@ -21,6 +21,7 @@ export default function SearchSheet({
   const [loading, setLoading] = useState(false);
   const [nextPage, setNextPage] = useState(null);
   const [loadingMore, setLoadingMore] = useState(false);
+  const [searchError, setSearchError] = useState('');
 
   const dropdownRef = useRef(null);
   const requestIdRef = useRef(0);
@@ -80,6 +81,7 @@ export default function SearchSheet({
         if (!active || requestIdRef.current !== currentRequest) return;
         setMarkets([]);
         setNextPage(null);
+        setSearchError('Ошибка при загрузке рынков');
       } finally {
         if (active && requestIdRef.current === currentRequest) {
           setLoading(false);
@@ -132,6 +134,12 @@ export default function SearchSheet({
         setLoadingMore(false);
       }
     }
+  };
+
+  const handleSelectExchange = (exchangeId) => {
+    triggerHaptic('light');
+    setSelectedExchangeId(exchangeId);
+    setIsDropdownOpen(false);
   };
 
   const getExchangeName = (exchangeId) => {

@@ -249,8 +249,7 @@ export default function App() {
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="max-w-md w-full mx-auto bg-white rounded-t-[32px] shadow-[0_-8px_30px_rgba(0,0,0,0.12)] border-t border-gray-200 p-5 min-h-[72vh] max-h-[85vh] overflow-y-auto relative"
-          >
+            className="max-w-md w-full mx-auto bg-white rounded-t-[24px] shadow-[0_-8px_30px_rgba(0,0,0,0.12)] border-t border-gray-200 px-4 pt-4 pb-5 min-h-[72dvh] max-h-[94dvh] overflow-y-auto overscroll-contain relative">
             <button
               onClick={() => setActiveSheet(null)}
               className="absolute top-4 right-5 p-2 text-gray-400 hover:text-gray-600 cursor-pointer"
@@ -268,6 +267,7 @@ export default function App() {
 
             {activeSheet === 'coin' && selectedDetail && (
               <CoinSheet
+                key={selectedDetail.subscription_id}
                 detail={selectedDetail}
                 onAddAlert={handleAddAlert}
                 onToggleAlert={handleToggleAlert}
