@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useId } from 'react';
 import { Minus, Plus } from 'lucide-react';
 
 const WIDTH = 360;
@@ -20,7 +20,7 @@ const INTERVALS = {
 const GREEN = '#16a34a';
 const RED = '#ef4444';
 
-
+const SELECTED_SCALE = 2.1;
 
 function formatPrice(value) {
   return Number(value).toLocaleString('ru-RU', {
@@ -30,17 +30,11 @@ function formatPrice(value) {
 
 
 
-function formatExactPrice(value) {
-  const [integer, fraction] = String(value).split('.');
-
-  const formattedInteger = integer.replace(
-    /\B(?=(\d{3})+(?!\d))/g,
-    ' '
-  );
-
-  return fraction === undefined
-    ? formattedInteger
-    : `${formattedInteger},${fraction}`;
+function formatCandlePrice(value) {
+  return Number(value).toLocaleString('ru-RU', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
 }
 
 
@@ -73,15 +67,14 @@ function formatTime(timestamp, range) {
 
 
 export default function CandlePlot({
-  page,
-  range,
-  quoteAsset,
-}) {
+    page,
+    range,
+    quoteAsset,
+  }) {
 
 
   const [selectedTime, setSelectedTime] = useState(null);
-
-
+  const clipId = useId();
 
   const candles = page.candles
     .map(candle => ({
@@ -134,13 +127,74 @@ export default function CandlePlot({
 
   const interval = INTERVALS[page.interval];
 
+  // Определяем выбранную свечу
+
+  const selectedCandle =
+    candles.find(candle => candle.time === selectedTime) ??
+    candles[candles.length - 1];
+
+  const selectedIndex = candles.indexOf(selectedCandle);
+
+
+  // Ширина области графика
+
+  const plotWidth = PLOT.right - PLOT.left;
+
+
+  // Дополнительное пространство для выбранной свечи
+
+  const extraDuration =
+    interval * (SELECTED_SCALE - 1);
+
+
+  // Условная длительность расширенного графика
+
+  const expandedWindow =
+    page.window_ms + extraDuration;
+
+
+  // Ширина временного интервала обычной свечи
+
+  const slotWidth =
+    plotWidth * interval / expandedWindow;
+
+
+  // Ширина обычной свечи
+
+  const candleWidth = Math.min(
+    6,
+    slotWidth * 0.72
+  );
+
+
+  // Ширина выбранной свечи
+
+  const selectedWidth = Math.min(
+    18,
+    slotWidth * SELECTED_SCALE * 0.72
+  );
+
+
+  // Новая функция расчёта координаты X
 
   const getX = time => {
-    return PLOT.left +
-      ((time - page.start_ms) / page.window_ms) *
-      (PLOT.right - PLOT.left);
-  };
+    const elapsed = time - page.start_ms;
 
+    const selectedElapsed = Math.max(
+      0,
+      Math.min(
+        interval,
+        time - selectedCandle.time
+      )
+    );
+
+    const expandedElapsed =
+      elapsed +
+      selectedElapsed * (SELECTED_SCALE - 1);
+
+    return PLOT.left +
+      expandedElapsed / expandedWindow * plotWidth;
+  };
 
 
   const getY = price => {
@@ -150,28 +204,11 @@ export default function CandlePlot({
   };
 
 
+  // Определяем центр свечи
 
   const getCandleX = candle => {
     return getX(candle.time + interval / 2);
   };
-
-
-
-  const candleWidth = Math.max(
-    0.65,
-    Math.min(
-      6,
-      (PLOT.right - PLOT.left) *
-      interval / page.window_ms * 0.75
-    )
-  );
-
-  const selectedCandle =
-    candles.find(candle => candle.time === selectedTime) ??
-    candles[candles.length - 1];
-  const selectedIndex = candles.indexOf(selectedCandle);
-
-
   const selectCandleByIndex = index => {
     const validIndex = Math.max(
         0,
@@ -189,12 +226,13 @@ export default function CandlePlot({
 
     if (!matrix) return;
 
-    // Перевод координат экрана в координаты свг
-
     const point = new DOMPoint(
       event.clientX,
       event.clientY
     ).matrixTransform(matrix.inverse());
+
+
+    // Проверяем границы графика
 
     if (
       point.x < PLOT.left ||
@@ -206,7 +244,29 @@ export default function CandlePlot({
     }
 
 
-    // Ищем ближайшую к нажатию свечу
+    // Ищем свечу по её временному интервалу
+
+    const clickedCandle = candles.find(candle => {
+      const left = getX(candle.time);
+
+      const right = getX(
+        candle.time + interval
+      );
+
+      return point.x >= left && point.x < right;
+    });
+
+
+    // Если попали в интервал свечи
+
+    if (clickedCandle) {
+      setSelectedTime(clickedCandle.time);
+      return;
+    }
+
+
+    // Если нажали на пустой участок графика,
+    // выбираем ближайшую свечу
 
     const nearestCandle = candles.reduce(
       (nearest, current) => {
@@ -276,50 +336,95 @@ export default function CandlePlot({
     },
   ];
 
+  const isGrowing =selectedCandle.close >= selectedCandle.open;
+
+  const candleColor = isGrowing
+    ? 'text-green-600'
+    : 'text-red-500';
+
+  const candleChange = selectedCandle.open > 0
+    ? (
+        (selectedCandle.close - selectedCandle.open) /
+        selectedCandle.open
+      ) * 100
+    : null;
+
+  const formattedChange = candleChange === null
+    ? '—'
+    : `${candleChange > 0 ? '+' : ''}${formatCandlePrice(candleChange)}%`;
+
 
   return (
     <div>
 
-      {/* Дата и время выбранной свечи */}
+      {/* Информация о выбранной свече */}
 
-      <div className="flex items-center justify-between
-                      text-xs text-gray-500 mt-3 mb-2">
+      <div className="candle-info mt-2 mb-1 rounded-lg
+                      bg-gray-50 px-2.5 py-2">
 
-        <span>
-          {formatDate(selectedCandle.time)}
-        </span>
+        {/* Дата, время и изменение стоимости */}
 
-        <span>{quoteAsset}</span>
+        <div className="flex items-center justify-between
+                        gap-2 mb-2 text-[10px]
+                        leading-tight text-gray-500">
 
-      </div>
+          <span>
+            {formatDate(selectedCandle.time)}
+            {' · '}
+            {quoteAsset}
+          </span>
 
-
-      {/* Характеристики выбранной свечи */}
-
-      <div
-        className="grid grid-cols-2 gap-x-4 gap-y-3
-                   text-xs text-gray-700
-                   tabular-nums mb-4"
-        aria-live="polite"
-      >
-
-        {candleInfo.map(item => (
-          <div
-            key={item.label}
-            className="flex items-center
-                       justify-between gap-2 min-w-0"
+          <span
+            className={`font-medium tabular-nums
+                        shrink-0 ${candleColor}`}
           >
+            {formattedChange}
+          </span>
 
-            <span className="shrink-0">
-              {item.label}
-            </span>
+        </div>
 
-            <span className="text-right break-all">
-              {formatExactPrice(item.value)}
-            </span>
 
-          </div>
-        ))}
+        {/* Характеристики свечи */}
+
+        <div
+          className="candle-info-grid grid grid-cols-2
+                    gap-y-2 tabular-nums"
+          aria-live="polite"
+        >
+
+          {candleInfo.map((item, index) => (
+            <div
+              key={item.label}
+              className="candle-info-item flex flex-col
+                        items-center gap-1 min-w-0 px-1"
+            >
+
+              {/* Название характеристики */}
+
+              <span className="text-[10px] leading-none
+                              text-gray-400">
+                {item.label}
+              </span>
+
+
+              {/* Значение характеристики */}
+
+              <span
+                className={`text-[11px] leading-tight
+                            font-semibold text-center
+                            break-all ${
+                  index === 3
+                    ? candleColor
+                    : 'text-gray-800'
+                }`}
+              >
+                {formatCandlePrice(item.value)}
+              </span>
+
+            </div>
+          ))}
+
+        </div>
 
       </div>
 
@@ -405,25 +510,58 @@ export default function CandlePlot({
 
 
         {/* Подсветка выбранной свечи */}
+        <defs>
+          <clipPath id={clipId}>
+            <rect
+              x={PLOT.left}
+              y={PLOT.top}
+              width={PLOT.right - PLOT.left}
+              height={PLOT.bottom - PLOT.top}
+            />
+          </clipPath>
+        </defs>
 
-        {selectedTime !== null && (
+        {/* Подсветка выбранной свечи */}
+
+        <g
+          pointerEvents="none"
+          clipPath={`url(#${clipId})`}
+        >
           <rect
-            x={getCandleX(selectedCandle) - 3}
+            x={getX(selectedCandle.time)}
             y={PLOT.top}
-            width={6}
+            width={slotWidth * SELECTED_SCALE}
             height={PLOT.bottom - PLOT.top}
             fill="#3b82f6"
             opacity="0.08"
-            pointerEvents="none"
-            />
-        )}
+          />
+
+          <line
+            x1={getCandleX(selectedCandle)}
+            x2={getCandleX(selectedCandle)}
+            y1={PLOT.top}
+            y2={PLOT.bottom}
+            stroke="#94a3b8"
+            strokeWidth="1"
+            strokeDasharray="3 3"
+          />
+        </g>
 
 
         {/* свечи */}
 
+        <g clipPath={`url(#${clipId})`}>
+
         {candles.map(candle => {
 
           const x = getCandleX(candle);
+
+          const isSelected =
+            candle.time === selectedCandle.time;
+
+          const width = isSelected
+            ? selectedWidth
+            : candleWidth;
 
           const color =
             candle.close >= candle.open
@@ -444,7 +582,7 @@ export default function CandlePlot({
           return (
             <g key={candle.time}>
 
-              {/* тень свечи */}
+              {/* Тень свечи */}
 
               <line
                 x1={x}
@@ -452,16 +590,20 @@ export default function CandlePlot({
                 y1={getY(candle.high)}
                 y2={getY(candle.low)}
                 stroke={color}
-                strokeWidth="0.8"
+                strokeWidth={
+                  Math.min(
+                    isSelected ? 1.4 : 0.8,
+                    width
+                  )
+                }
               />
 
-
-              {/* свеча */}
+              {/* Тело свечи */}
 
               <rect
-                x={x - candleWidth / 2}
+                x={x - width / 2}
                 y={bodyTop}
-                width={candleWidth}
+                width={width}
                 height={bodyHeight}
                 fill={color}
               />
@@ -470,31 +612,7 @@ export default function CandlePlot({
           );
         })}
 
-
-        {/*линия выбранной свечи */}
-
-        {selectedTime !== null && (
-          <g pointerEvents="none">
-            <line
-                x1={getCandleX(selectedCandle)}
-                x2={getCandleX(selectedCandle)}
-                y1={PLOT.top}
-                y2={PLOT.bottom}
-                stroke="#64748b"
-                strokeWidth="1"
-                strokeDasharray="3 3"
-            />
-
-            <circle
-                cx={getCandleX(selectedCandle)}
-                cy={getY(selectedCandle.close)}
-                r="2.5"
-                fill="#3b82f6"
-                stroke="white"
-                strokeWidth="1"
-            />
-            </g>
-        )}
+      </g>
 
       </svg>
         {/* Навигация по свечам */}
