@@ -13,6 +13,8 @@ import (
 	"marketmind/exchange-data/internal/domain"
 )
 
+const historicalDataWeight = 2
+
 func (c *BinanceClient) GetHistoricalData(ctx context.Context, query domain.CandlesQuery) ([]domain.Candle, error) {
 	return c.getHistoricalData(ctx, query, nil)
 }
@@ -51,7 +53,7 @@ func (c *BinanceClient) getHistoricalData(ctx context.Context, query domain.Cand
 
 	var response [][]json.RawMessage
 
-	if err := c.get(ctx, path, func(body io.Reader) error {
+	if err := c.get(ctx, path, historicalDataWeight, func(body io.Reader) error {
 		return json.NewDecoder(body).Decode(&response)
 	}); err != nil {
 		return nil, fmt.Errorf("get historical data: %w", err)

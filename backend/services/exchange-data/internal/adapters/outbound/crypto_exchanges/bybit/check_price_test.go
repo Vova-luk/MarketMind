@@ -28,6 +28,7 @@ func (b *trackedBody) Close() error { b.closed = true; return nil }
 
 func testClient() *BybitClient {
 	return NewBybitClient(config.ExchangeConfig{
+		Limiter: config.RateLimiterConfig{TokensPerSecond: 90, Burst: 10},
 		BaseURL: "https://bybit.example/", Timeout: time.Second, MaxAttempts: 3,
 	}, slog.New(slog.NewTextHandler(io.Discard, nil)))
 }
