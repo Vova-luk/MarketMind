@@ -15,6 +15,8 @@ import (
 	"marketmind/exchange-data/internal/adapters/outbound/crypto_exchanges/bybit/dto"
 	"marketmind/exchange-data/internal/config"
 	"marketmind/exchange-data/internal/domain"
+
+	"golang.org/x/time/rate"
 )
 
 const exchangeName = "Bybit"
@@ -25,6 +27,7 @@ type BybitClient struct {
 	maxAttempts int
 	logger      *slog.Logger
 	client      *http.Client
+	rateLimiter *rate.Limiter
 }
 
 func NewBybitClient(cfg config.ExchangeConfig, logger *slog.Logger) *BybitClient {
@@ -40,6 +43,8 @@ func NewBybitClient(cfg config.ExchangeConfig, logger *slog.Logger) *BybitClient
 		client: &http.Client{
 			Timeout: cfg.Timeout,
 		},
+
+		rateLimiter: rate.NewLimiter(rate.Limit(cfg.Limiter.TokensPerSecond), cfg.Limiter.Burst),
 	}
 }
 

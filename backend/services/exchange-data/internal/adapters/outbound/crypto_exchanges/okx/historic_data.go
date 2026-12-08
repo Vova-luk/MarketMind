@@ -56,7 +56,7 @@ func (c *OKXClient) getHistoricalData(ctx context.Context, query domain.CandlesQ
 		Data    [][]string `json:"data"`
 	}
 
-	if err := c.get(ctx, path, func(body io.Reader) error {
+	if err := c.get(ctx, path, c.historyLimiter, func(body io.Reader) error {
 		return json.NewDecoder(body).Decode(&response)
 	}); err != nil {
 		return nil, fmt.Errorf("get historical data: %w", err)

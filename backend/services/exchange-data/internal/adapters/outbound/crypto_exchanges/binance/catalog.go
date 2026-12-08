@@ -11,6 +11,8 @@ import (
 	"marketmind/exchange-data/internal/utils"
 )
 
+const exchangeInfoWeight = 20
+
 func (c *BinanceClient) ListInstruments(ctx context.Context) ([]domain.Instrument, error) {
 	var response struct {
 		Symbols []struct {
@@ -21,7 +23,8 @@ func (c *BinanceClient) ListInstruments(ctx context.Context) ([]domain.Instrumen
 			Spot       bool   `json:"isSpotTradingAllowed"`
 		} `json:"symbols"`
 	}
-	err := c.get(ctx, "/api/v3/exchangeInfo?permissions=SPOT&symbolStatus=TRADING&showPermissionSets=false", func(body io.Reader) error {
+
+	err := c.get(ctx, "/api/v3/exchangeInfo?permissions=SPOT&symbolStatus=TRADING&showPermissionSets=false", exchangeInfoWeight, func(body io.Reader) error {
 		return json.NewDecoder(body).Decode(&response)
 	})
 	if err != nil {
@@ -42,7 +45,7 @@ func (c *BinanceClient) ListInstruments(ctx context.Context) ([]domain.Instrumen
 }
 
 func (c *BinanceClient) ListPrices(ctx context.Context) (map[string]string, error) {
-	tickers, err := c.fetchTickers(ctx, nil)
+	tickers, err := c.fetchTickers(ctx, nil, actualPriceWeight)
 	if err != nil {
 		return nil, err
 	}
@@ -56,7 +59,14 @@ func (c *BinanceClient) ListPrices(ctx context.Context) (map[string]string, erro
 	return prices, nil
 }
 
-func (c *BinanceClient) get(ctx context.Context, path string, decode func(io.Reader) error) error {
-	cfg := utils.RetryConfig{MaxAttempts: c.maxAttempts, Delay: c.retryDelay}
+func (c *BinanceClient) get(ctx context.Context, path string, weight int, decode func(io.Reader) error) error {
+	cfg := utils.RetryConfig{
+		MaxAttempts: c.maxAttempts,
+		Delay:       c.retryDelay,
+		BeforeAttempt: func(ctx context.Context) error {
+			return c.rateLimiter.WaitN(ctx, weight)
+		},
+	}
+
 	return utils.Get(ctx, c.client, strings.TrimRight(c.baseURL, "/")+path, cfg, c.logger, decode)
 }

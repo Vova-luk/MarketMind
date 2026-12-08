@@ -1,6 +1,7 @@
 package utils
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -10,8 +11,9 @@ import (
 )
 
 type RetryConfig struct {
-	MaxAttempts int
-	Delay       time.Duration
+	MaxAttempts   int
+	Delay         time.Duration
+	BeforeAttempt func(context.Context) error
 }
 
 func DoWithRetry(req *http.Request, client *http.Client, cfg RetryConfig, logger *slog.Logger) (*http.Response, error) {
@@ -32,6 +34,11 @@ func DoWithRetry(req *http.Request, client *http.Client, cfg RetryConfig, logger
 			return nil, err
 		}
 
+		if cfg.BeforeAttempt != nil {
+			if err := cfg.BeforeAttempt(ctx); err != nil {
+				return nil, fmt.Errorf("wait before HTTP attempt: %w", err)
+			}
+		}
 		resp, err := client.Do(req)
 
 		if err != nil {

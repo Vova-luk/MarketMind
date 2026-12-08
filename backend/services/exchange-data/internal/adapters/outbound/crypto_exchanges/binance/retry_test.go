@@ -21,6 +21,7 @@ func (requestTimeoutError) Temporary() bool { return true }
 
 func newRetryTestClient(attempts int, delay time.Duration) *BinanceClient {
 	return NewBinanceClient(config.ExchangeConfig{
+		Limiter: config.RateLimiterConfig{TokensPerSecond: 80, Burst: 20},
 		BaseURL: "https://binance.example", Timeout: time.Second,
 		MaxAttempts: attempts, RetryDelay: delay,
 	}, slog.New(slog.NewTextHandler(io.Discard, nil)))

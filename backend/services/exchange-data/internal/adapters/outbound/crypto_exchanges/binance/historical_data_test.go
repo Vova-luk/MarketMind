@@ -51,6 +51,7 @@ func TestGetHistoricalData(t *testing.T) {
 			}))
 			defer server.Close()
 			client := NewBinanceClient(config.ExchangeConfig{
+				Limiter: config.RateLimiterConfig{TokensPerSecond: 80, Burst: 20},
 				BaseURL: server.URL + "/", Timeout: time.Second, MaxAttempts: 1,
 			}, nil)
 
@@ -174,7 +175,10 @@ func TestGetHistoricalDataCancellation(t *testing.T) {
 		<-r.Context().Done()
 	}))
 	defer server.Close()
-	client := NewBinanceClient(config.ExchangeConfig{BaseURL: server.URL, Timeout: time.Second, MaxAttempts: 1}, nil)
+	client := NewBinanceClient(config.ExchangeConfig{
+		BaseURL: server.URL, Timeout: time.Second, MaxAttempts: 1,
+		Limiter: config.RateLimiterConfig{TokensPerSecond: 80, Burst: 20},
+	}, nil)
 	got, err := client.GetHistoricalData(ctx, domain.CandlesQuery{Symbol: "BTCUSDT", Interval: "1h", Limit: 168})
 	if !errors.Is(err, context.Canceled) || got != nil {
 		t.Fatalf("got %+v, err=%v; want nil result and context.Canceled", got, err)
