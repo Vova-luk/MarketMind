@@ -1,15 +1,38 @@
 import { useState } from 'react';
-import { Bell, BellOff, Trash2 } from 'lucide-react';
 
+import {
+  Bell,
+  BellOff,
+  Trash2,
+  ChartCandlestick,
+} from 'lucide-react';
+
+import SegmentedControl from './SegmentedControl';
+import CoinChart from './CoinChart';
+
+const SEGMENTS = [
+  {
+    value: 'alerts',
+    label: 'Алерты',
+    icon: Bell,
+  },
+  {
+    value: 'chart',
+    label: 'График',
+    icon: ChartCandlestick,
+  },
+];
 export default function CoinSheet({
-  detail,
-  onAddAlert,
-  onToggleAlert,
-  onDeleteAlert,
-}) {
+    detail,
+    onAddAlert,
+    onToggleAlert,
+    onDeleteAlert,
+  }) {
   const [targetPriceInput, setTargetPriceInput] = useState('');
   const [targetPercentInput, setTargetPercentInput] = useState('');
   const [inputError, setInputError] = useState('');
+  const [activeSegment, setActiveSegment] = useState('alerts');
+  const [chartVisited, setChartVisited] = useState(false);
 
   const currentPrice = Number(detail.price_exact ?? detail.price ?? 0);
 
@@ -99,6 +122,33 @@ export default function CoinSheet({
         </div>
       </div>
 
+      <SegmentedControl
+        options={SEGMENTS}
+        value={activeSegment}
+        label="Раздел карточки монеты"
+        onChange={segment => {
+          setActiveSegment(segment);
+
+          if (segment === 'chart') {
+            setChartVisited(true);
+          }
+        }}
+      />
+      <div hidden={activeSegment !== 'chart'}>
+
+        {chartVisited && (
+          <CoinChart
+            key={detail.subscription_id}
+            subscriptionId={detail.subscription_id}
+            quoteAsset={detail.quote_asset}
+          />
+        )}
+      </div>
+      <div
+        hidden={activeSegment !== 'alerts'}
+        className="space-y-5"
+      >
+      
       {/* Добавление уведомления */}
       <div>
         <h3 className="text-xl font-normal text-black mb-3">
@@ -156,11 +206,13 @@ export default function CoinSheet({
               </button>
             </div>
           </div>
+          
         </div>
         {inputError && (
           <p className="text-xs text-red-500 mt-1.5">{inputError}</p>
         )}
       </div>
+      
 
       {/* Список активных уведомлений */}
       <div>
@@ -238,6 +290,7 @@ export default function CoinSheet({
           </div>
         )}
       </div>
+    </div>
     </div>
   );
 }

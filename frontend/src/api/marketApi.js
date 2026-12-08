@@ -84,3 +84,28 @@ export const toggleAlertApi = async (subscriptionId, alertId, isActive) => {
 export const deleteAlertApi = async (subscriptionId, alertId) => {
   await apiClient.delete(`/subscriptions/${subscriptionId}/alerts/${alertId}`);
 };
+
+// для графиков
+export const getSubscriptionCandlesApi = async (
+  subscriptionId,
+  range,
+  startMs,
+  signal
+) => {
+  const params = { range };
+
+  if (startMs !== undefined) {
+    params.start_ms = startMs;
+  }
+
+  const response = await apiClient.get(
+    `/subscriptions/${subscriptionId}/candles`,
+    {
+      params,
+      signal,
+      timeout: 50000,
+    }
+  );
+
+  return response.data;
+};
