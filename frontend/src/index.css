@@ -90,3 +90,22 @@ body {
   opacity: 0.4;
   cursor: default;
 }
+
+.candle-info {
+  container-type: inline-size;
+}
+
+.candle-info-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+@container (min-width: 300px) {
+  .candle-info-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0;
+  }
+
+  .candle-info-item:not(:last-child) {
+    border-right: 1px solid #e5e7eb;
+  }
+}

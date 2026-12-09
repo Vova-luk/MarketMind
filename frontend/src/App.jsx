@@ -50,17 +50,24 @@ export default function App() {
 
   const handleConfirmDeleteSubscription = async () => {
     if (!subToDelete) return;
+
     triggerHaptic('medium');
 
     const idToRemove = subToDelete.subscription_id;
-    setSubscriptions((prev) =>
-      prev.filter((s) => s.subscription_id !== idToRemove)
-    );
-    setSubToDelete(null);
 
     try {
       await deleteSubscriptionApi(idToRemove);
-    } catch (e) {}
+
+      setSubscriptions(prev =>
+        prev.filter(
+          sub => sub.subscription_id !== idToRemove
+        )
+      );
+
+      setSubToDelete(null);
+    } catch (e) {
+      showToast('Не удалось удалить подписку');
+    }
   };
 
   const loadInitial = async () => {
