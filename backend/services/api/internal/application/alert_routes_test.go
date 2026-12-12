@@ -23,6 +23,10 @@ type alertStoreStub struct {
 	alert        domain.Alert
 }
 
+func (s *alertStoreStub) ListAlertStats(context.Context, int64, int, int64) ([]domain.AlertStats, error) {
+	return nil, nil
+}
+
 func (s *alertStoreStub) BeginSubscription(_ context.Context, telegramUserID, subscriptionID int64) (domain.Subscription, domain.Transaction, error) {
 	if telegramUserID != 123 || subscriptionID != 18 {
 		return domain.Subscription{}, nil, subscriptions.ErrNotFound
