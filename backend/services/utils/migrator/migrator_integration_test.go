@@ -88,7 +88,7 @@ func TestMigrationLifecycle(t *testing.T) {
 	if err := pool.Ping(ctx); err != nil {
 		t.Fatalf("migrator closed the application pool: %v", err)
 	}
-	tables := []string{"alerts", "exchanges", "markets", "subscriptions", "users"}
+	tables := []string{"alert_trigger", "alerts", "exchanges", "markets", "subscriptions", "users"}
 	assertMarketTables(t, ctx, pool, tables)
 	db := stdlib.OpenDBFromPool(pool)
 	defer db.Close()
@@ -96,8 +96,8 @@ func TestMigrationLifecycle(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if version, err := provider.GetDBVersion(ctx); err != nil || version != 6 {
-		t.Fatalf("expected version 6, got %d: %v", version, err)
+	if version, err := provider.GetDBVersion(ctx); err != nil || version != 7 {
+		t.Fatalf("expected version 7, got %d: %v", version, err)
 	}
 	if results, err := provider.Up(ctx); err != nil || len(results) != 0 {
 		t.Fatalf("second Up must be a no-op: applied %d, error %v", len(results), err)
@@ -188,15 +188,16 @@ func TestMigrationLifecycle(t *testing.T) {
 	if results, err := provider.Up(ctx); err != nil || len(results) != 1 {
 		t.Fatalf("reapply last migration: applied %d, error %v", len(results), err)
 	}
+	assertMarketTables(t, ctx, pool, tables)
 	assertSeededExchanges(t, ctx, pool)
-	if results, err := provider.DownTo(ctx, 0); err != nil || len(results) != 6 {
+	if results, err := provider.DownTo(ctx, 0); err != nil || len(results) != 7 {
 		t.Fatalf("full rollback: reverted %d, error %v", len(results), err)
 	}
 	assertMarketTables(t, ctx, pool, nil)
 	if version, err := provider.GetDBVersion(ctx); err != nil || version != 0 {
 		t.Fatalf("expected version 0 after rollback, got %d: %v", version, err)
 	}
-	if results, err := provider.Up(ctx); err != nil || len(results) != 6 {
+	if results, err := provider.Up(ctx); err != nil || len(results) != 7 {
 		t.Fatalf("Up after rollback: applied %d, error %v", len(results), err)
 	}
 	assertMarketTables(t, ctx, pool, tables)
@@ -215,7 +216,7 @@ func TestMigrationLifecycle(t *testing.T) {
 		}
 		files[entry.Name()] = &fstest.MapFile{Data: data}
 	}
-	files["007_fail.sql"] = &fstest.MapFile{Data: []byte("-- +goose Up\nCREATE TABLE market_mind.failed_migration (id BIGINT);\nSELECT * FROM market_mind.missing_table;\n")}
+	files["008_fail.sql"] = &fstest.MapFile{Data: []byte("-- +goose Up\nCREATE TABLE market_mind.failed_migration (id BIGINT);\nSELECT * FROM market_mind.missing_table;\n")}
 	if err := run(ctx, pool, files, logger); err == nil {
 		t.Fatal("invalid migration unexpectedly succeeded")
 	}
@@ -223,7 +224,7 @@ func TestMigrationLifecycle(t *testing.T) {
 	if err := pool.QueryRow(ctx, `SELECT to_regclass('market_mind.failed_migration') IS NULL`).Scan(&rolledBack); err != nil || !rolledBack {
 		t.Fatalf("failed migration was not rolled back: %v", err)
 	}
-	if version, err := provider.GetDBVersion(ctx); err != nil || version != 6 {
+	if version, err := provider.GetDBVersion(ctx); err != nil || version != 7 {
 		t.Fatalf("failed migration changed the version: %d, error %v", version, err)
 	}
 	t.Log("failed migration rolled back atomically")

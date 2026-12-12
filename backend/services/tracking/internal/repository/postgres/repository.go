@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"strconv"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -72,8 +73,26 @@ func (r *Repository) GetActiveAlerts(ctx context.Context, marketID int64) ([]dom
 	return alerts, nil
 }
 
-func (r *Repository) SetAlertNotified(ctx context.Context, alertID int64, notified bool) error {
-	tag, err := r.pool.Exec(ctx, `
+func (r *Repository) SetAlertNotified(ctx context.Context, alertID int64, notified bool, receivedAt time.Time) error {
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("failed to start transaction: %w", err)
+	}
+
+	defer tx.Rollback(ctx)
+
+	alert, userID, err := r.getAlertForUpdate(ctx, tx, alertID)
+	if err != nil {
+		return fmt.Errorf("failed to get alert: %w", err)
+	}
+
+	if !alert.IsNotified && notified {
+		if err := r.insertAlertTriggered(ctx, tx, alert, userID, receivedAt); err != nil {
+			return fmt.Errorf("record alert %d trigger: %w", alertID, err)
+		}
+	}
+
+	tag, err := tx.Exec(ctx, `
 		UPDATE market_mind.alerts
 		SET is_notified = $2
 		WHERE id = $1
@@ -81,9 +100,15 @@ func (r *Repository) SetAlertNotified(ctx context.Context, alertID int64, notifi
 	if err != nil {
 		return fmt.Errorf("update alert %d notification flag: %w", alertID, err)
 	}
+
 	if tag.RowsAffected() == 0 {
 		return fmt.Errorf("update alert %d notification flag: %w", alertID, pgx.ErrNoRows)
 	}
+
+	if err := tx.Commit(ctx); err != nil {
+		return fmt.Errorf("failed to end transaction: %w", err)
+	}
+
 	return nil
 }
 
@@ -103,5 +128,45 @@ func (r *Repository) UpdateMarketPrice(ctx context.Context, price events.Checked
 	if err != nil {
 		return fmt.Errorf("update market %d price: %w", marketID, err)
 	}
+	return nil
+}
+
+func (r *Repository) getAlertForUpdate(ctx context.Context, tx pgx.Tx, alertID int64) (*domain.Alert, int64, error) {
+	getAlertQuery := `
+	SELECT a.id, a.type, s.market_id, u.telegram_user_id,
+               a.direction, a.reference_price::text, a.value::text,
+               a.is_notified, u.is_notification_enable, s.user_id
+        FROM market_mind.alerts AS a
+        JOIN market_mind.subscriptions AS s ON s.id = a.subscription_id
+        JOIN market_mind.users AS u ON u.id = s.user_id
+        WHERE a.id = $1
+        FOR UPDATE OF a
+
+	`
+
+	var alert domain.Alert
+	var userID int64
+
+	if err := tx.QueryRow(ctx, getAlertQuery, alertID).Scan(
+		&alert.AlertID, &alert.Type, &alert.MarketID, &alert.TelegramUserID,
+		&alert.Direction, &alert.ReferencePrice, &alert.Value,
+		&alert.IsNotified, &alert.NotificationEnabled, &userID,
+	); err != nil {
+		return nil, 0, fmt.Errorf("failed to get alert %d: %w", alertID, err)
+	}
+
+	return &alert, userID, nil
+}
+
+func (r *Repository) insertAlertTriggered(ctx context.Context, tx pgx.Tx, alert *domain.Alert, userID int64, receivedAt time.Time) error {
+	query := `
+	INSERT INTO market_mind.alert_trigger(user_id, alert_id, market_id, triggered_at)
+	VALUES ($1, $2, $3, $4)
+	`
+	_, err := tx.Exec(ctx, query, userID, alert.AlertID, alert.MarketID, receivedAt)
+	if err != nil {
+		return fmt.Errorf("failed to insert data: %w", err)
+	}
+
 	return nil
 }

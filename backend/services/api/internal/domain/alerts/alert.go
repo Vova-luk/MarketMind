@@ -64,6 +64,7 @@ type Subscription struct {
 }
 
 type Repository interface {
+	ListAlertStats(ctx context.Context, telegramUserID int64, limit int, offset int64) ([]AlertStats, error)
 	// BeginSubscription locks the owned subscription and serializes alert writes for its user.
 	BeginSubscription(ctx context.Context, telegramUserID, subscriptionID int64) (Subscription, Transaction, error)
 }
