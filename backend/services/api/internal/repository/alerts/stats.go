@@ -9,6 +9,7 @@ import (
 	domain "marketmind/api/internal/domain/alerts"
 )
 
+// мб можно улучшить
 func (r *Repository) ListAlertStats(ctx context.Context, telegramUserID int64, limit int, offset int64) ([]domain.AlertStats, error) {
 	rows, err := r.pool.Query(ctx, `
 		WITH owner AS (
@@ -41,6 +42,6 @@ func (r *Repository) ListAlertStats(ctx context.Context, telegramUserID int64, l
 	if err != nil {
 		return nil, fmt.Errorf("read alert statistics: %w", err)
 	}
-	
+
 	return stats, nil
 }
