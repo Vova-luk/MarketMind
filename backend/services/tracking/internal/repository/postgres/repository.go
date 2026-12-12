@@ -73,7 +73,7 @@ func (r *Repository) GetActiveAlerts(ctx context.Context, marketID int64) ([]dom
 	return alerts, nil
 }
 
-func (r *Repository) SetAlertNotified(ctx context.Context, alertID int64, notified bool) error {
+func (r *Repository) SetAlertNotified(ctx context.Context, alertID int64, notified bool, receivedAt time.Time) error {
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {
 		return fmt.Errorf("failed to start transaction: %w", err)
@@ -87,7 +87,7 @@ func (r *Repository) SetAlertNotified(ctx context.Context, alertID int64, notifi
 	}
 
 	if !alert.IsNotified && notified {
-		if err := r.insertAlertTriggered(ctx, tx, alert, userID); err != nil {
+		if err := r.insertAlertTriggered(ctx, tx, alert, userID, receivedAt); err != nil {
 			return fmt.Errorf("record alert %d trigger: %w", alertID, err)
 		}
 	}
@@ -158,12 +158,12 @@ func (r *Repository) getAlertForUpdate(ctx context.Context, tx pgx.Tx, alertID i
 	return &alert, userID, nil
 }
 
-func (r *Repository) insertAlertTriggered(ctx context.Context, tx pgx.Tx, alert *domain.Alert, userID int64) error {
+func (r *Repository) insertAlertTriggered(ctx context.Context, tx pgx.Tx, alert *domain.Alert, userID int64, receivedAt time.Time) error {
 	query := `
 	INSERT INTO market_mind.alert_trigger(user_id, alert_id, market_id, triggered_at)
 	VALUES ($1, $2, $3, $4)
 	`
-	_, err := tx.Exec(ctx, query, userID, alert.AlertID, alert.MarketID, time.Now())
+	_, err := tx.Exec(ctx, query, userID, alert.AlertID, alert.MarketID, receivedAt)
 	if err != nil {
 		return fmt.Errorf("failed to insert data: %w", err)
 	}

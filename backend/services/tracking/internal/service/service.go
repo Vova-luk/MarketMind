@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"time"
 
 	"marketmind/contracts/events"
 	"marketmind/tracking/internal/domain"
@@ -13,7 +14,7 @@ import (
 type Repository interface {
 	GetMarket(ctx context.Context, marketID int64) (domain.Market, error)
 	GetActiveAlerts(ctx context.Context, marketID int64) ([]domain.Alert, error)
-	SetAlertNotified(ctx context.Context, alertID int64, notified bool) error
+	SetAlertNotified(ctx context.Context, alertID int64, notified bool, receivedAt time.Time) error
 	UpdateMarketPrice(ctx context.Context, price events.CheckedPrice) error
 }
 
@@ -88,7 +89,7 @@ func (s *Service) checkMarket(ctx context.Context, eventID string, quote events.
 		}
 		if !matched {
 			if alert.IsNotified {
-				if err := s.repository.SetAlertNotified(ctx, alert.AlertID, false); err != nil {
+				if err := s.repository.SetAlertNotified(ctx, alert.AlertID, false, quote.ReceivedAt); err != nil {
 					return fmt.Errorf("rearm alert %d: %w", alert.AlertID, err)
 				}
 			}
@@ -114,7 +115,7 @@ func (s *Service) checkMarket(ctx context.Context, eventID string, quote events.
 			return fmt.Errorf("publish notifications: %w", err)
 		}
 		for _, id := range notifiedIDs {
-			if err := s.repository.SetAlertNotified(ctx, id, true); err != nil {
+			if err := s.repository.SetAlertNotified(ctx, id, true, quote.ReceivedAt); err != nil {
 				return fmt.Errorf("mark alert %d notified: %w", id, err)
 			}
 		}
