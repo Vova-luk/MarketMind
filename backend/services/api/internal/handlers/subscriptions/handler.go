@@ -17,7 +17,8 @@ import (
 	"marketmind/api/internal/utils/requestparams"
 )
 
-type SubscriptionAdder interface {
+type subscriptionService interface {
+	ListPopularCoins(ctx context.Context) ([]domainsubscriptions.PopularCoins, error)
 	Add(ctx context.Context, telegramUserID int64, key domainsubscriptions.MarketKey, seed domainsubscriptions.MarketSeed) (domainsubscriptions.Subscription, bool, error)
 }
 
@@ -27,12 +28,12 @@ type SubscriptionCandlesReader interface {
 
 type Handler struct {
 	repository domainsubscriptions.Repository
-	service    SubscriptionAdder
+	service    subscriptionService
 	candles    SubscriptionCandlesReader
 	logger     *slog.Logger
 }
 
-func NewHandler(repository domainsubscriptions.Repository, service SubscriptionAdder, candles SubscriptionCandlesReader, logger *slog.Logger) *Handler {
+func NewHandler(repository domainsubscriptions.Repository, service subscriptionService, candles SubscriptionCandlesReader, logger *slog.Logger) *Handler {
 	return &Handler{repository: repository, service: service, candles: candles, logger: logger}
 }
 
