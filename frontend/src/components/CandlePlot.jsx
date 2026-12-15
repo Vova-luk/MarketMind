@@ -1,5 +1,6 @@
-import { useState, useId } from 'react';
+import { useState, useId, useRef } from 'react';
 import { Minus, Plus } from 'lucide-react';
+import { triggerHaptic } from '../utils/telegram';
 
 const WIDTH = 360;
 const HEIGHT = 202;
@@ -20,7 +21,9 @@ const INTERVALS = {
 const GREEN = '#16a34a';
 const RED = '#ef4444';
 
-const SELECTED_SCALE = 2.1;
+const CANDLE_SCALES = [3, 2.5, 2, 1.5];
+
+const HAPTIC_DELAY = 40;
 
 function formatPrice(value) {
   return Number(value).toLocaleString('ru-RU', {
@@ -75,6 +78,11 @@ export default function CandlePlot({
 
   const [selectedTime, setSelectedTime] = useState(null);
   const clipId = useId();
+
+  const activePointerRef = useRef(null);
+  const lastCandleRef = useRef(null);
+  const lastHapticRef = useRef(-Infinity);
+
 
   const candles = page.candles
     .map(candle => ({
@@ -141,10 +149,41 @@ export default function CandlePlot({
   const plotWidth = PLOT.right - PLOT.left;
 
 
-  // Дополнительное пространство для выбранной свечи
+  const getCandleScale = index => {
+    const distance = Math.abs(index - selectedIndex);
 
-  const extraDuration =
-    interval * (SELECTED_SCALE - 1);
+    return CANDLE_SCALES[distance] ?? 1;
+  };
+
+
+  // Определяем увеличенные свечи
+
+  const expandedCandles = [];
+
+  const radius = CANDLE_SCALES.length - 1;
+
+  const firstIndex = Math.max(
+    0,
+    selectedIndex - radius
+  );
+
+  const lastIndex = Math.min(
+    candles.length - 1,
+    selectedIndex + radius
+  );
+
+  for (let i = firstIndex; i <= lastIndex; i++) {
+    expandedCandles.push({
+      time: candles[i].time,
+      scale: getCandleScale(i),
+    });
+  }
+
+  const extraDuration = expandedCandles.reduce(
+    (sum, candle) =>
+      sum + interval * (candle.scale - 1),
+    0
+  );
 
 
   // Условная длительность расширенного графика
@@ -153,13 +192,13 @@ export default function CandlePlot({
     page.window_ms + extraDuration;
 
 
-  // Ширина временного интервала обычной свечи
+  // Ширина интервала обычной свечи
 
   const slotWidth =
     plotWidth * interval / expandedWindow;
 
 
-  // Ширина обычной свечи
+  // Ширина тела обычной свечи
 
   const candleWidth = Math.min(
     6,
@@ -167,35 +206,27 @@ export default function CandlePlot({
   );
 
 
-  // Ширина выбранной свечи
-
-  const selectedWidth = Math.min(
-    18,
-    slotWidth * SELECTED_SCALE * 0.72
-  );
-
-
-  // Новая функция расчёта координаты X
+  // Расчёт координаты X с учётом
+  // всех увеличенных свечей
 
   const getX = time => {
-    const elapsed = time - page.start_ms;
+    let elapsed = time - page.start_ms;
 
-    const selectedElapsed = Math.max(
-      0,
-      Math.min(
-        interval,
-        time - selectedCandle.time
-      )
-    );
+    for (const candle of expandedCandles) {
+      const passed = Math.max(
+        0,
+        Math.min(
+          interval,
+          time - candle.time
+        )
+      );
 
-    const expandedElapsed =
-      elapsed +
-      selectedElapsed * (SELECTED_SCALE - 1);
+      elapsed += passed * (candle.scale - 1);
+    }
 
     return PLOT.left +
-      expandedElapsed / expandedWindow * plotWidth;
+      elapsed / expandedWindow * plotWidth;
   };
-
 
   const getY = price => {
     return PLOT.top +
@@ -219,18 +250,88 @@ export default function CandlePlot({
   };
 
 
-  const handlePointerDown = event => {
-    const svg = event.currentTarget;
+  // Получение координат пальца или мыши
+// относительно SVG-графика
 
-    const matrix = svg.getScreenCTM();
+const getPointerPosition = event => {
+  const svg = event.currentTarget;
 
-    if (!matrix) return;
+  const matrix = svg.getScreenCTM();
 
-    const point = new DOMPoint(
-      event.clientX,
-      event.clientY
-    ).matrixTransform(matrix.inverse());
+  if (!matrix) return null;
 
+  return new DOMPoint(
+    event.clientX,
+    event.clientY
+  ).matrixTransform(matrix.inverse());
+};
+
+
+// Поиск свечи по координате X
+
+const findCandleByX = x => {
+  const clickedCandle = candles.find(candle => {
+    const left = getX(candle.time);
+
+    const right = getX(
+      candle.time + interval
+    );
+
+    return x >= left && x < right;
+  });
+
+  if (clickedCandle) {
+    return clickedCandle;
+  }
+
+  // Если попали в пустой участок,
+  // выбираем ближайшую свечу
+
+  return candles.reduce((nearest, current) => {
+    const nearestDistance = Math.abs(
+      getCandleX(nearest) - x
+    );
+
+    const currentDistance = Math.abs(
+      getCandleX(current) - x
+    );
+
+    return currentDistance < nearestDistance
+      ? current
+      : nearest;
+  });
+};
+
+
+// Вибрационный отклик
+
+const vibrate = () => {
+  const now = performance.now();
+
+  if (now - lastHapticRef.current < HAPTIC_DELAY) {
+    return;
+  }
+
+  lastHapticRef.current = now;
+
+  triggerHaptic('light');
+};
+
+
+// Начало касания графика
+
+const handlePointerDown = event => {
+    if (
+      !event.isPrimary ||
+      event.button !== 0 ||
+      activePointerRef.current !== null
+    ) {
+      return;
+    }
+
+    const point = getPointerPosition(event);
+
+    if (!point) return;
 
     // Проверяем границы графика
 
@@ -243,49 +344,79 @@ export default function CandlePlot({
       return;
     }
 
+    activePointerRef.current = event.pointerId;
 
-    // Ищем свечу по её временному интервалу
+    event.currentTarget.setPointerCapture(
+      event.pointerId
+    );
 
-    const clickedCandle = candles.find(candle => {
-      const left = getX(candle.time);
+    const candle = findCandleByX(point.x);
 
-      const right = getX(
-        candle.time + interval
-      );
+    lastCandleRef.current = candle.time;
 
-      return point.x >= left && point.x < right;
-    });
+    setSelectedTime(candle.time);
+  };
 
 
-    // Если попали в интервал свечи
+  // Движение пальцем или зажатой мышью
 
-    if (clickedCandle) {
-      setSelectedTime(clickedCandle.time);
+  const handlePointerMove = event => {
+    if (activePointerRef.current !== event.pointerId) {
       return;
     }
 
+    const point = getPointerPosition(event);
 
-    // Если нажали на пустой участок графика,
-    // выбираем ближайшую свечу
+    if (!point) return;
 
-    const nearestCandle = candles.reduce(
-      (nearest, current) => {
+    // Ограничиваем движение границами графика
 
-        const nearestDistance = Math.abs(
-          getCandleX(nearest) - point.x
-        );
-
-        const currentDistance = Math.abs(
-          getCandleX(current) - point.x
-        );
-
-        return currentDistance < nearestDistance
-          ? current
-          : nearest;
-      }
+    const x = Math.max(
+      PLOT.left,
+      Math.min(PLOT.right, point.x)
     );
 
-    setSelectedTime(nearestCandle.time);
+    const candle = findCandleByX(x);
+
+    // Если свеча не изменилась,
+    // повторно ничего не делаем
+
+    if (lastCandleRef.current === candle.time) {
+      return;
+    }
+
+    lastCandleRef.current = candle.time;
+
+    setSelectedTime(candle.time);
+
+    // Вибрация только при движении пальцем
+
+    if (event.pointerType === 'touch') {
+      vibrate();
+    }
+  };
+
+
+  // Завершение касания графика
+
+  const handlePointerEnd = event => {
+    if (activePointerRef.current !== event.pointerId) {
+      return;
+    }
+
+    activePointerRef.current = null;
+
+    lastCandleRef.current = null;
+
+    if (
+      event.currentTarget.hasPointerCapture(
+        event.pointerId
+      )
+    ) {
+      event.currentTarget.releasePointerCapture(
+        event.pointerId
+      );
+    }
   };
 
 
@@ -434,13 +565,22 @@ export default function CandlePlot({
       <svg
         viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
         className="w-full block cursor-crosshair
-                   focus-visible:outline-blue-500"
-        style={{ touchAction: 'pan-y' }}
+                  select-none focus-visible:outline-blue-500"
+        style={{
+          touchAction: 'pan-y',
+          userSelect: 'none',
+          WebkitUserSelect: 'none',
+          WebkitTapHighlightColor: 'transparent',
+        }}
         onPointerDown={handlePointerDown}
+        onPointerMove={handlePointerMove}
+        onPointerUp={handlePointerEnd}
+        onPointerCancel={handlePointerEnd}
+        onLostPointerCapture={handlePointerEnd}
         onKeyDown={handleKeyDown}
         tabIndex={0}
         role="img"
-        aria-label="Свечной график. Нажмите на свечу для просмотра её данных."
+        aria-label="Свечной график. Проведите пальцем по графику для выбора свечи."
       >
 
         {/* Горизонтальные линии и ось стоимости */}
@@ -530,7 +670,7 @@ export default function CandlePlot({
           <rect
             x={getX(selectedCandle.time)}
             y={PLOT.top}
-            width={slotWidth * SELECTED_SCALE}
+            width={slotWidth * getCandleScale(selectedIndex)}
             height={PLOT.bottom - PLOT.top}
             fill="#3b82f6"
             opacity="0.08"
@@ -552,16 +692,15 @@ export default function CandlePlot({
 
         <g clipPath={`url(#${clipId})`}>
 
-        {candles.map(candle => {
+        {candles.map((candle, index) => {
 
           const x = getCandleX(candle);
 
-          const isSelected =
-            candle.time === selectedCandle.time;
+          const isSelected = index === selectedIndex;
 
-          const width = isSelected
-            ? selectedWidth
-            : candleWidth;
+          const scale = getCandleScale(index);
+
+          const width = candleWidth * scale;  
 
           const color =
             candle.close >= candle.open
@@ -592,7 +731,9 @@ export default function CandlePlot({
                 stroke={color}
                 strokeWidth={
                   Math.min(
-                    isSelected ? 1.4 : 0.8,
+                    isSelected
+                      ? 1.6
+                      : 0.8 + (scale - 1) * 0.4,
                     width
                   )
                 }
