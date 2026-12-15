@@ -13,12 +13,7 @@ import {
 import { triggerHaptic } from '../utils/telegram';
 
 
-// Количество отображаемых уведомлений
-
 const VISIBLE_ALERTS = 3;
-
-
-// Форматирование даты последнего срабатывания
 
 function formatTriggerDate(timestamp) {
   if (!timestamp) {
@@ -61,9 +56,6 @@ function formatTriggerDate(timestamp) {
   });
 }
 
-
-// Склонение слова "раз"
-
 function formatTriggerCount(count) {
   const lastDigit = count % 10;
   const lastTwoDigits = count % 100;
@@ -80,8 +72,6 @@ function formatTriggerCount(count) {
 }
 
 
-// Разделение названия уведомления
-
 function parseAlertName(name) {
   const parts = String(name ?? '').split(' · ');
 
@@ -91,9 +81,6 @@ function parseAlertName(name) {
     condition: parts.slice(2).join(' · '),
   };
 }
-
-
-// Круговой индикатор
 
 function PercentageRing({ percentage }) {
   const radius = 8;
@@ -137,8 +124,6 @@ function PercentageRing({ percentage }) {
   );
 }
 
-
-// Строка уведомления
 
 function StatisticsRow({
   alert,
@@ -208,7 +193,7 @@ function StatisticsRow({
                          break-words">
           {[exchange, condition]
             .filter(Boolean)
-            .join(' · ')}
+            .join(' | ')}
         </span>
 
       </span>
@@ -238,9 +223,6 @@ function StatisticsRow({
   );
 }
 
-
-// Основной компонент статистики
-
 export default function AlertStatistics({
   statistics,
   isLoading,
@@ -252,28 +234,17 @@ export default function AlertStatistics({
 
   const [activeTab, setActiveTab] = useState('recent');
 
-
-  // Общее количество уведомлений
-
   const totalAlerts = statistics.length;
-
-
-  // Общее количество срабатываний
 
   const totalTriggers = statistics.reduce(
     (sum, alert) => sum + alert.trigger_count,
     0
   );
 
-
-  // Уведомления, которые сработали хотя бы один раз
-
   const triggeredAlerts = statistics.filter(
     alert => alert.trigger_count > 0
   );
 
-
-  // Процент сработавших уведомлений
 
   const percentage = totalAlerts > 0
     ? Math.round(
@@ -282,16 +253,10 @@ export default function AlertStatistics({
     : 0;
 
 
-  // Последние срабатывания
-  // Бэкенд уже возвращает их в нужном порядке
-
   const recentAlerts = triggeredAlerts.slice(
     0,
     VISIBLE_ALERTS
   );
-
-
-  // Самые часто срабатывающие уведомления
 
   const frequentAlerts = [...triggeredAlerts]
     .sort(
@@ -299,24 +264,15 @@ export default function AlertStatistics({
     )
     .slice(0, VISIBLE_ALERTS);
 
-
-  // Список для текущей вкладки
-
   const visibleAlerts = activeTab === 'recent'
     ? recentAlerts
     : frequentAlerts;
-
-
-  // Раскрытие статистики
 
   const handleToggle = () => {
     triggerHaptic('light');
 
     setIsExpanded(prev => !prev);
   };
-
-
-  // Переключение вкладок
 
   const handleTabChange = tab => {
     if (activeTab === tab) return;
@@ -326,8 +282,6 @@ export default function AlertStatistics({
     setActiveTab(tab);
   };
 
-
-  // Первоначальная загрузка
 
   if (isLoading && statistics.length === 0) {
     return (
@@ -350,9 +304,6 @@ export default function AlertStatistics({
       </div>
     );
   }
-
-
-  // Ошибка первоначальной загрузки
 
   if (error && statistics.length === 0) {
     return (
@@ -389,8 +340,6 @@ export default function AlertStatistics({
                  overflow-hidden"
     >
 
-      {/* Основная часть статистики */}
-
       <button
         type="button"
         onClick={handleToggle}
@@ -400,8 +349,6 @@ export default function AlertStatistics({
                    text-left transition-colors
                    active:bg-gray-50"
       >
-
-        {/* Заголовок */}
 
         <div className="flex items-center gap-2">
 
@@ -423,17 +370,12 @@ export default function AlertStatistics({
 
         </div>
 
-
-        {/* Основные показатели */}
-
         <div
           className="grid grid-cols-[1fr_1.25fr_1fr]
                      mt-4 text-center
                      divide-x divide-gray-100
                      tabular-nums"
         >
-
-          {/* Количество алертов */}
 
           <div className="flex flex-col items-center">
 
@@ -448,9 +390,6 @@ export default function AlertStatistics({
 
           </div>
 
-
-          {/* Количество срабатываний */}
-
           <div className="flex flex-col items-center">
 
             <span className="text-2xl font-semibold
@@ -463,9 +402,6 @@ export default function AlertStatistics({
             </span>
 
           </div>
-
-
-          {/* Процент сработавших */}
 
           <div className="flex flex-col items-center">
 
@@ -494,8 +430,6 @@ export default function AlertStatistics({
       </button>
 
 
-      {/* Ошибка фонового обновления */}
-
       {error && statistics.length > 0 && (
         <button
           type="button"
@@ -509,8 +443,6 @@ export default function AlertStatistics({
         </button>
       )}
 
-
-      {/* Раскрывающаяся часть */}
 
       <div
         id="alert-statistics-details"
@@ -527,9 +459,6 @@ export default function AlertStatistics({
         <div className="overflow-hidden min-h-0">
 
           <div className="px-4 pb-2">
-
-            {/* Пояснение процента */}
-
             {totalAlerts > 0 && (
               <div
                 className="bg-gray-50 rounded-xl
@@ -544,8 +473,6 @@ export default function AlertStatistics({
               </div>
             )}
 
-
-            {/* Переключатель вкладок */}
 
             {triggeredAlerts.length > 0 && (
               <div className="flex bg-gray-100
