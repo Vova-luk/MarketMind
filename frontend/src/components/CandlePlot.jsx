@@ -501,7 +501,7 @@ const handlePointerDown = event => {
 
           <span>
             {formatDate(selectedCandle.time)}
-            {' · '}
+            {' '}
             {quoteAsset}
           </span>
 

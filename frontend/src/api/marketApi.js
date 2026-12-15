@@ -109,3 +109,47 @@ export const getSubscriptionCandlesApi = async (
 
   return response.data;
 };
+
+// Получение страницы статистики уведомлений
+
+export const getAlertStatsApi = async (
+  page = 1,
+  pageSize = 100,
+  signal
+) => {
+  const response = await apiClient.get(
+    '/analytics/alerts',
+    {
+      params: {
+        page,
+        page_size: pageSize,
+      },
+      signal,
+    }
+  );
+
+  return response.data;
+};
+
+
+// статистика
+
+export const getAllAlertStatsApi = async (signal) => {
+  const items = [];
+
+  let page = 1;
+
+  while (page !== null) {
+    const data = await getAlertStatsApi(
+      page,
+      100,
+      signal
+    );
+
+    items.push(...data.items);
+
+    page = data.next_page ?? null;
+  }
+
+  return items;
+};
