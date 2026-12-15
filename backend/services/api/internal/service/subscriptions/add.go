@@ -8,12 +8,17 @@ import (
 
 const defaultSubscriptionLimit = 10
 
+type subscriptionRepository interface {
+	domain.AddRepository
+	GetPopularCryptocurrencies(ctx context.Context) ([]domain.PopularCoins, error)
+}
+
 type Service struct {
-	repository domain.AddRepository
+	repository subscriptionRepository
 	limit      int
 }
 
-func NewService(repository domain.AddRepository, limit int) *Service {
+func NewService(repository subscriptionRepository, limit int) *Service {
 	if limit <= 0 {
 		limit = defaultSubscriptionLimit
 	}

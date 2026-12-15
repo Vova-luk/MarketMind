@@ -19,9 +19,14 @@ import (
 
 type subscriptionAddStore struct {
 	domain.AddTransaction
-	market domain.Market
-	userID int64
-	owners map[int64]int64
+	market       domain.Market
+	userID       int64
+	owners       map[int64]int64
+	popularCoins []domain.PopularCoins
+}
+
+func (s *subscriptionAddStore) GetPopularCryptocurrencies(context.Context) ([]domain.PopularCoins, error) {
+	return s.popularCoins, nil
 }
 
 func (s *subscriptionAddStore) BeginAdd(_ context.Context, userID int64) (domain.AddTransaction, error) {

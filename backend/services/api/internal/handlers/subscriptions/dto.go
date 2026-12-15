@@ -33,6 +33,12 @@ type candleResponse struct {
 	Close      string `json:"close"`
 }
 
+type popularCoinResponse struct {
+	BaseAsset       string `json:"base_asset"`
+	QuoteAsset      string `json:"quote_asset"`
+	SubscriberCount int64  `json:"subscriber_count"`
+}
+
 type alertResponse struct {
 	ID             int64            `json:"alert_id,string"`
 	Type           alerts.Kind      `json:"type"`

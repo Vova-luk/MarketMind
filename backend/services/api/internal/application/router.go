@@ -28,6 +28,7 @@ func NewRouter(logger *slog.Logger, botToken string, userHandler *users.Handler,
 			registered.Get("/markets", marketHandler.Search)
 			registered.Get("/exchanges", exchangeHandler.List)
 			registered.Get("/analytics/alerts", alertHandler.Stats)
+			registered.Get("/analytics/popular-coins", subscriptionHandler.PopularCoins)
 			registered.Get("/subscriptions", subscriptionHandler.List)
 			registered.Post("/subscriptions", subscriptionHandler.Add)
 			registered.Get("/subscriptions/{subscription_id}", subscriptionHandler.Get)

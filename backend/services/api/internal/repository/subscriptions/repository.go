@@ -149,3 +149,28 @@ func (r *Repository) Delete(ctx context.Context, telegramUserID, subscriptionID 
 	}
 	return nil
 }
+
+func (r *Repository) GetPopularCryptocurrencies(ctx context.Context) ([]domainsubscriptions.PopularCoins, error) {
+	query := `
+    SELECT m.base_asset,
+           m.quote_asset,
+           COUNT(DISTINCT s.user_id) AS subscriber_count
+    FROM market_mind.subscriptions AS s
+    JOIN market_mind.markets AS m ON m.id = s.market_id
+    GROUP BY m.base_asset, m.quote_asset
+    ORDER BY subscriber_count DESC, m.base_asset, m.quote_asset
+    LIMIT 3
+	`
+
+	rows, err := r.pool.Query(ctx, query)
+	if err != nil {
+		return nil, fmt.Errorf("query popular coins: %w", err)
+	}
+
+	coins, err := pgx.CollectRows(rows, pgx.RowToStructByPos[domainsubscriptions.PopularCoins])
+	if err != nil {
+		return nil, fmt.Errorf("read popular coins: %w", err)
+	}
+
+	return coins, nil
+}
