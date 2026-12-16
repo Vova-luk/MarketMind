@@ -22,7 +22,6 @@ export default function SearchSheet({
   const [loading, setLoading] = useState(false);
   const [nextPage, setNextPage] = useState(null);
   const [loadingMore, setLoadingMore] = useState(false);
-  const [searchError, setSearchError] = useState('');
 
   const dropdownRef = useRef(null);
   const requestIdRef = useRef(0);
