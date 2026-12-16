@@ -28,7 +28,9 @@ func (b *trackedBody) Close() error { b.closed = true; return nil }
 
 func testClient() *OKXClient {
 	return NewOKXClient(config.ExchangeConfig{
-		BaseURL: "https://okx.example/", Timeout: time.Second, MaxAttempts: 3,
+		Limiter:        config.RateLimiterConfig{TokensPerSecond: 100, Burst: 10},
+		HistoryLimiter: &config.RateLimiterConfig{TokensPerSecond: 100, Burst: 10},
+		BaseURL:        "https://okx.example/", Timeout: time.Second, MaxAttempts: 3,
 	}, slog.New(slog.NewTextHandler(io.Discard, nil)))
 }
 

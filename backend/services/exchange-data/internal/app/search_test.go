@@ -47,33 +47,7 @@ func TestSearchMarketsThroughGRPC(t *testing.T) {
 		w.WriteHeader(http.StatusNotFound)
 	}))
 	t.Cleanup(upstream.Close)
-	ports := reserveSearchPorts(t)
-	cfg, err := config.Load("../config/testdata/config.yaml")
-	if err != nil {
-		t.Fatal(err)
-	}
-	cfg.Server.Host, cfg.Server.Port = "127.0.0.1", ports[0]
-	cfg.GRPC.Host, cfg.GRPC.Port = "127.0.0.1", ports[1]
-	cfg.Scheduler.Disabled = true
-	cfg.Exchanges.Binance.BaseURL, cfg.Exchanges.Bybit.BaseURL, cfg.Exchanges.OKX.BaseURL = upstream.URL, upstream.URL, upstream.URL
-	application, err := New(*cfg, slog.New(slog.NewTextHandler(io.Discard, nil)))
-	if err != nil {
-		t.Fatal(err)
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	stopped := make(chan error, 1)
-	go func() { stopped <- application.Run(ctx) }()
-	t.Cleanup(func() {
-		cancel()
-		if err := <-stopped; err != nil {
-			t.Error(err)
-		}
-	})
-	conn, err := grpc.NewClient(net.JoinHostPort(cfg.GRPC.Host, strconv.Itoa(cfg.GRPC.Port)), grpc.WithTransportCredentials(insecure.NewCredentials()))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = conn.Close() })
+	ctx, conn := startTestExchangeData(t, upstream.URL)
 	client := exchangedata.NewMarketSearchServiceClient(conn)
 	search := func(req *exchangedata.SearchMarketsRequest) *exchangedata.SearchMarketsResponse {
 		t.Helper()
@@ -123,7 +97,39 @@ func TestSearchMarketsThroughGRPC(t *testing.T) {
 	}
 }
 
-func reserveSearchPorts(t *testing.T) (ports [2]int) {
+func startTestExchangeData(t *testing.T, upstreamURL string) (context.Context, *grpc.ClientConn) {
+	t.Helper()
+	ports := reserveTestPorts(t)
+	cfg, err := config.Load("../config/testdata/config.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.Server.Host, cfg.Server.Port = "127.0.0.1", ports[0]
+	cfg.GRPC.Host, cfg.GRPC.Port = "127.0.0.1", ports[1]
+	cfg.Scheduler.Disabled = true
+	cfg.Exchanges.Binance.BaseURL, cfg.Exchanges.Bybit.BaseURL, cfg.Exchanges.OKX.BaseURL = upstreamURL, upstreamURL, upstreamURL
+	application, err := New(*cfg, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	stopped := make(chan error, 1)
+	go func() { stopped <- application.Run(ctx) }()
+	t.Cleanup(func() {
+		cancel()
+		if err := <-stopped; err != nil {
+			t.Error(err)
+		}
+	})
+	conn, err := grpc.NewClient(net.JoinHostPort(cfg.GRPC.Host, strconv.Itoa(cfg.GRPC.Port)), grpc.WithTransportCredentials(insecure.NewCredentials()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = conn.Close() })
+	return ctx, conn
+}
+
+func reserveTestPorts(t *testing.T) (ports [2]int) {
 	t.Helper()
 	for i := range ports {
 		listener, err := net.Listen("tcp", "127.0.0.1:0")

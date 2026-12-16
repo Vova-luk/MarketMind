@@ -19,9 +19,14 @@ import (
 
 type subscriptionAddStore struct {
 	domain.AddTransaction
-	market domain.Market
-	userID int64
-	owners map[int64]int64
+	market       domain.Market
+	userID       int64
+	owners       map[int64]int64
+	popularCoins []domain.PopularCoins
+}
+
+func (s *subscriptionAddStore) GetPopularCryptocurrencies(context.Context) ([]domain.PopularCoins, error) {
+	return s.popularCoins, nil
 }
 
 func (s *subscriptionAddStore) BeginAdd(_ context.Context, userID int64) (domain.AddTransaction, error) {
@@ -67,7 +72,7 @@ func TestAddSubscriptionAcceptsSearchResultAndReusesMarket(t *testing.T) {
 	const quotedPrice = "83781.123456789012345678"
 	store := &subscriptionAddStore{owners: make(map[int64]int64)}
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	handler := subscriptionhandlers.NewHandler(nil, subscriptionservice.NewService(store, 50), logger)
+	handler := subscriptionhandlers.NewHandler(nil, subscriptionservice.NewService(store, 50), nil, logger)
 	router := NewRouter(logger, botToken, userhandlers.NewHandler(registerUserStub(nil), logger), nil, handler, nil, nil)
 	post := func(userID int64, body map[string]any, status int, wantBody string) *httptest.ResponseRecorder {
 		t.Helper()

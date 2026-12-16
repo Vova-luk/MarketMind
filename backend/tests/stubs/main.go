@@ -19,6 +19,7 @@ func main() {
 	switch os.Args[1] {
 	case "bybit":
 		registerBybit(mux)
+		registerCandleHistory(mux)
 	case "telegram":
 		token := os.Getenv("BOT_TOKEN")
 		if token == "" {

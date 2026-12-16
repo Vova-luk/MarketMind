@@ -30,8 +30,8 @@ func TestEmbeddedMigrationsAreDiscovered(t *testing.T) {
 		t.Fatal(err)
 	}
 	sources := provider.ListSources()
-	if len(sources) != 6 {
-		t.Fatalf("expected six migrations, got %d", len(sources))
+	if len(sources) != 7 {
+		t.Fatalf("expected seven migrations, got %d", len(sources))
 	}
 	for i, source := range sources {
 		if source.Version != int64(i+1) {

@@ -7,6 +7,8 @@ import (
 	"io"
 	"strings"
 
+	"golang.org/x/time/rate"
+
 	"marketmind/exchange-data/internal/domain"
 	"marketmind/exchange-data/internal/utils"
 )
@@ -22,7 +24,7 @@ func (c *OKXClient) ListInstruments(ctx context.Context) ([]domain.Instrument, e
 			State    string `json:"state"`
 		} `json:"data"`
 	}
-	err := c.get(ctx, "/api/v5/public/instruments?instType=SPOT", func(body io.Reader) error {
+	err := c.get(ctx, "/api/v5/public/instruments?instType=SPOT", c.priceLimiter, func(body io.Reader) error {
 		return json.NewDecoder(body).Decode(&response)
 	})
 	if err != nil {
@@ -57,7 +59,11 @@ func (c *OKXClient) ListPrices(ctx context.Context) (map[string]string, error) {
 	return prices, nil
 }
 
-func (c *OKXClient) get(ctx context.Context, path string, decode func(io.Reader) error) error {
-	cfg := utils.RetryConfig{MaxAttempts: c.maxAttempts, Delay: c.retryDelay}
+func (c *OKXClient) get(ctx context.Context, path string, limiter *rate.Limiter, decode func(io.Reader) error) error {
+	cfg := utils.RetryConfig{
+		MaxAttempts:   c.maxAttempts,
+		Delay:         c.retryDelay,
+		BeforeAttempt: limiter.Wait,
+	}
 	return utils.Get(ctx, c.client, strings.TrimRight(c.baseURL, "/")+path, cfg, c.logger, decode)
 }

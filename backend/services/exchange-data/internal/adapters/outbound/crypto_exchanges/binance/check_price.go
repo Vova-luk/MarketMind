@@ -16,9 +16,13 @@ import (
 	"marketmind/exchange-data/internal/adapters/outbound/crypto_exchanges/binance/dto"
 	"marketmind/exchange-data/internal/config"
 	"marketmind/exchange-data/internal/domain"
+
+	"golang.org/x/time/rate"
 )
 
 const exchangeName = "Binance"
+
+const actualPriceWeight = 4
 
 type BinanceClient struct {
 	baseURL     string
@@ -27,6 +31,8 @@ type BinanceClient struct {
 
 	client *http.Client
 	logger *slog.Logger
+
+	rateLimiter *rate.Limiter
 }
 
 func NewBinanceClient(cfg config.ExchangeConfig, logger *slog.Logger) *BinanceClient {
@@ -42,11 +48,15 @@ func NewBinanceClient(cfg config.ExchangeConfig, logger *slog.Logger) *BinanceCl
 		retryDelay:  cfg.RetryDelay,
 		maxAttempts: cfg.MaxAttempts,
 
+		rateLimiter: rate.NewLimiter(rate.Limit(cfg.Limiter.TokensPerSecond), cfg.Limiter.Burst),
+
 		logger: logger,
 	}
 }
 
 func (c *BinanceClient) GetPrices(ctx context.Context, symbols []string) (*domain.Market, error) {
+	getPriceWeight := 2
+
 	if len(symbols) == 0 {
 		return nil, fmt.Errorf("symbols must not be empty")
 	}
@@ -70,6 +80,7 @@ func (c *BinanceClient) GetPrices(ctx context.Context, symbols []string) (*domai
 
 	if len(validSymbols) == 1 {
 		params.Set("symbol", validSymbols[0])
+		getPriceWeight = 2
 	} else {
 		data, err := json.Marshal(validSymbols)
 		if err != nil {
@@ -77,9 +88,10 @@ func (c *BinanceClient) GetPrices(ctx context.Context, symbols []string) (*domai
 		}
 
 		params.Set("symbols", string(data))
+		getPriceWeight = 4
 	}
 
-	responsePrices, err := c.fetchTickers(ctx, params)
+	responsePrices, err := c.fetchTickers(ctx, params, getPriceWeight)
 	if err != nil {
 		return nil, err
 	}
@@ -118,14 +130,15 @@ func (c *BinanceClient) GetPrices(ctx context.Context, symbols []string) (*domai
 	return &market, nil
 }
 
-func (c *BinanceClient) fetchTickers(ctx context.Context, params url.Values) ([]dto.ExchangePrice, error) {
+func (c *BinanceClient) fetchTickers(ctx context.Context, params url.Values, getPriceWeight int) ([]dto.ExchangePrice, error) {
+
 	path := "/api/v3/ticker/price"
 	if len(params) > 0 {
 		path += "?" + params.Encode()
 	}
 
 	var prices []dto.ExchangePrice
-	err := c.get(ctx, path, func(body io.Reader) error {
+	err := c.get(ctx, path, getPriceWeight, func(body io.Reader) error {
 		decoder := json.NewDecoder(body)
 		if params.Has("symbol") {
 			var price dto.ExchangePrice

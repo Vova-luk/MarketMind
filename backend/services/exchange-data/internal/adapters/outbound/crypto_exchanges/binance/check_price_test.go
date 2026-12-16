@@ -34,6 +34,7 @@ func stubClient(t *testing.T, status int, body string, check func(*http.Request)
 	t.Helper()
 	responseBody := &trackedBody{Reader: strings.NewReader(body)}
 	client := NewBinanceClient(config.ExchangeConfig{
+		Limiter:     config.RateLimiterConfig{TokensPerSecond: 80, Burst: 20},
 		BaseURL:     "https://data-api.binance.vision",
 		Timeout:     time.Second,
 		MaxAttempts: 1,
@@ -122,6 +123,7 @@ func TestGetActualCryptocurrencyPrice(t *testing.T) {
 func TestGetActualCryptocurrencyPriceRejectsEmptySymbols(t *testing.T) {
 	for _, symbols := range [][]string{nil, {}, {""}, {" ", "\t\n"}} {
 		client := NewBinanceClient(config.ExchangeConfig{
+			Limiter:     config.RateLimiterConfig{TokensPerSecond: 80, Burst: 20},
 			BaseURL:     "https://data-api.binance.vision",
 			Timeout:     time.Second,
 			MaxAttempts: 1,
@@ -213,6 +215,7 @@ func TestGetActualCryptocurrencyPriceMarksIncompleteSingleQuote(t *testing.T) {
 func TestGetActualCryptocurrencyPriceTransportError(t *testing.T) {
 	want := errors.New("connection failed")
 	client := NewBinanceClient(config.ExchangeConfig{
+		Limiter:     config.RateLimiterConfig{TokensPerSecond: 80, Burst: 20},
 		BaseURL:     "https://data-api.binance.vision",
 		Timeout:     time.Second,
 		MaxAttempts: 1,
@@ -230,6 +233,7 @@ func TestGetActualCryptocurrencyPriceCancellation(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	client := NewBinanceClient(config.ExchangeConfig{
+		Limiter:     config.RateLimiterConfig{TokensPerSecond: 80, Burst: 20},
 		BaseURL:     "https://data-api.binance.vision",
 		Timeout:     time.Second,
 		MaxAttempts: 1,
@@ -247,6 +251,7 @@ func TestGetActualCryptocurrencyPriceCancellation(t *testing.T) {
 
 func TestBinanceClientUsesConfiguredAddress(t *testing.T) {
 	client := NewBinanceClient(config.ExchangeConfig{
+		Limiter: config.RateLimiterConfig{TokensPerSecond: 80, Burst: 20},
 		BaseURL: "https://binance.example", Timeout: time.Second, MaxAttempts: 1,
 	}, nil)
 	client.client.Transport = roundTripFunc(func(r *http.Request) (*http.Response, error) {
@@ -262,6 +267,7 @@ func TestBinanceClientUsesConfiguredAddress(t *testing.T) {
 
 func TestBinanceClientUsesConfiguredTimeout(t *testing.T) {
 	client := NewBinanceClient(config.ExchangeConfig{
+		Limiter: config.RateLimiterConfig{TokensPerSecond: 80, Burst: 20},
 		BaseURL: "https://binance.example", Timeout: 10 * time.Millisecond, MaxAttempts: 1,
 	}, nil)
 	client.client.Transport = roundTripFunc(func(r *http.Request) (*http.Response, error) {

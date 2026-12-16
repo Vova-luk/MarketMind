@@ -55,8 +55,12 @@ func TestDoWithRetryPolicy(t *testing.T) {
 			var logBuffer bytes.Buffer
 			logger := slog.New(slog.NewJSONHandler(&logBuffer, nil))
 			calls := 0
+			permits := 0
 			var bodies []*trackedBody
 			client := &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+				if permits != calls+1 {
+					t.Errorf("HTTP attempt %d started with %d permits", calls+1, permits)
+				}
 				if len(bodies) > 0 && !bodies[len(bodies)-1].closed {
 					t.Error("previous response must be closed before retry")
 				}
@@ -75,7 +79,14 @@ func TestDoWithRetryPolicy(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			resp, err := DoWithRetry(req, client, RetryConfig{MaxAttempts: 3}, logger)
+			cfg := RetryConfig{
+				MaxAttempts: 3,
+				BeforeAttempt: func(context.Context) error {
+					permits++
+					return nil
+				},
+			}
+			resp, err := DoWithRetry(req, client, cfg, logger)
 			if (err == nil) != tt.success || (resp != nil) != tt.success || calls != tt.wantCalls {
 				t.Fatalf("resp=%v, err=%v, calls=%d", resp, err, calls)
 			}

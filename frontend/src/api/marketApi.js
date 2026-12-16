@@ -84,3 +84,72 @@ export const toggleAlertApi = async (subscriptionId, alertId, isActive) => {
 export const deleteAlertApi = async (subscriptionId, alertId) => {
   await apiClient.delete(`/subscriptions/${subscriptionId}/alerts/${alertId}`);
 };
+
+// для графиков
+export const getSubscriptionCandlesApi = async (
+  subscriptionId,
+  range,
+  startMs,
+  signal
+) => {
+  const params = { range };
+
+  if (startMs !== undefined) {
+    params.start_ms = startMs;
+  }
+
+  const response = await apiClient.get(
+    `/subscriptions/${subscriptionId}/candles`,
+    {
+      params,
+      signal,
+      timeout: 50000,
+    }
+  );
+
+  return response.data;
+};
+
+// Получение страницы статистики уведомлений
+
+export const getAlertStatsApi = async (
+  page = 1,
+  pageSize = 100,
+  signal
+) => {
+  const response = await apiClient.get(
+    '/analytics/alerts',
+    {
+      params: {
+        page,
+        page_size: pageSize,
+      },
+      signal,
+    }
+  );
+
+  return response.data;
+};
+
+
+// статистика
+
+export const getAllAlertStatsApi = async (signal) => {
+  const items = [];
+
+  let page = 1;
+
+  while (page !== null) {
+    const data = await getAlertStatsApi(
+      page,
+      100,
+      signal
+    );
+
+    items.push(...data.items);
+
+    page = data.next_page ?? null;
+  }
+
+  return items;
+};

@@ -60,6 +60,10 @@ func (c *BybitClient) ListPrices(ctx context.Context) (map[string]string, error)
 }
 
 func (c *BybitClient) get(ctx context.Context, path string, decode func(io.Reader) error) error {
-	cfg := utils.RetryConfig{MaxAttempts: c.maxAttempts, Delay: c.retryDelay}
+	cfg := utils.RetryConfig{
+		MaxAttempts:   c.maxAttempts,
+		Delay:         c.retryDelay,
+		BeforeAttempt: c.rateLimiter.Wait,
+	}
 	return utils.Get(ctx, c.client, strings.TrimRight(c.baseURL, "/")+path, cfg, c.logger, decode)
 }

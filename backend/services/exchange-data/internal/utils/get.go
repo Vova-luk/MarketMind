@@ -12,10 +12,12 @@ func Get(ctx context.Context, client *http.Client, url string, cfg RetryConfig, 
 	if err != nil {
 		return err
 	}
+
 	resp, err := DoWithRetry(req, client, cfg, logger)
 	if err != nil {
 		return err
 	}
 	defer resp.Body.Close()
+
 	return decode(resp.Body)
 }

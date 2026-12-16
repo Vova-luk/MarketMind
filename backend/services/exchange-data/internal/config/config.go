@@ -66,11 +66,18 @@ type ExchangesConfig struct {
 	OKX     ExchangeConfig `yaml:"okx"`
 }
 
+type RateLimiterConfig struct {
+	TokensPerSecond int `yaml:"tokens_per_second"`
+	Burst           int `yaml:"burst"`
+}
+
 type ExchangeConfig struct {
-	BaseURL     string        `yaml:"base_url"`
-	Timeout     time.Duration `yaml:"request_timeout"`
-	RetryDelay  time.Duration `yaml:"retry_delay"`
-	MaxAttempts int           `yaml:"max_attempts"`
+	BaseURL        string             `yaml:"base_url"`
+	Timeout        time.Duration      `yaml:"request_timeout"`
+	RetryDelay     time.Duration      `yaml:"retry_delay"`
+	MaxAttempts    int                `yaml:"max_attempts"`
+	Limiter        RateLimiterConfig  `yaml:"rate_limiter"`
+	HistoryLimiter *RateLimiterConfig `yaml:"history_rate_limiter"`
 }
 
 func (c Config) Validate() error {
@@ -109,12 +116,13 @@ func (c Config) Validate() error {
 		}
 	}
 	for _, exchange := range []struct {
-		name string
-		cfg  ExchangeConfig
+		name     string
+		cfg      ExchangeConfig
+		minBurst int
 	}{
-		{"binance", c.Exchanges.Binance},
-		{"bybit", c.Exchanges.Bybit},
-		{"okx", c.Exchanges.OKX},
+		{"binance", c.Exchanges.Binance, 20},
+		{"bybit", c.Exchanges.Bybit, 1},
+		{"okx", c.Exchanges.OKX, 1},
 	} {
 		parsed, err := url.Parse(exchange.cfg.BaseURL)
 		if err != nil || parsed.Host == "" || (parsed.Scheme != "http" && parsed.Scheme != "https") {
@@ -129,6 +137,24 @@ func (c Config) Validate() error {
 		if exchange.cfg.Timeout <= 0 {
 			return fmt.Errorf("%s request_timeout must be positive", exchange.name)
 		}
+		if err := validateRateLimiter("exchanges."+exchange.name+".rate_limiter", exchange.cfg.Limiter, exchange.minBurst); err != nil {
+			return err
+		}
+	}
+
+	const okxHistoryLimiter = "exchanges.okx.history_rate_limiter"
+	if c.Exchanges.OKX.HistoryLimiter == nil {
+		return fmt.Errorf("%s is required", okxHistoryLimiter)
+	}
+	return validateRateLimiter(okxHistoryLimiter, *c.Exchanges.OKX.HistoryLimiter, 1)
+}
+
+func validateRateLimiter(path string, cfg RateLimiterConfig, minBurst int) error {
+	if cfg.TokensPerSecond <= 0 {
+		return fmt.Errorf("%s.tokens_per_second must be positive", path)
+	}
+	if cfg.Burst < minBurst {
+		return fmt.Errorf("%s.burst must be at least %d", path, minBurst)
 	}
 	return nil
 }

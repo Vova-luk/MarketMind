@@ -50,7 +50,6 @@ func (c *pollingCatalog) GetMarketsToCheck(context.Context, *api.GetMarketsToChe
 }
 
 type pollingPriceClient struct {
-	service.SpotProvider
 	getPrices func(context.Context, []string) (*domain.Market, error)
 }
 
@@ -83,7 +82,7 @@ func TestSchedulerPollsAPICatalogEveryCycle(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = conn.Close() })
 
-	clients := map[string]exchangeClient{
+	clients := map[string]service.PriceProvider{
 		"binance": pollingPriceClient{getPrices: func(_ context.Context, symbols []string) (*domain.Market, error) {
 			if len(symbols) != 1 || (symbols[0] != "BTCUSDT" && symbols[0] != "ETHUSDT") {
 				t.Errorf("unexpected Binance symbols %v", symbols)

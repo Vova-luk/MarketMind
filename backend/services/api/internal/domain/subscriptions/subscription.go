@@ -20,8 +20,15 @@ type Subscription struct {
 
 type Detail struct {
 	Subscription
-	UpdatedAt time.Time
-	Alerts    []Alert
+	ExchangeID int32
+	ExternalID string
+	UpdatedAt  time.Time
+	Alerts     []Alert
+}
+
+type MarketReference struct {
+	Exchange   Exchange
+	ExternalID string
 }
 
 type Alert struct {
@@ -32,6 +39,12 @@ type Alert struct {
 	ReferencePrice string
 	TargetPrice    string
 	IsActive       bool
+}
+
+type PopularCoins struct {
+	BaseAsset  string
+	QuoteAsset string
+	Count      int64
 }
 
 type Repository interface {

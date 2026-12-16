@@ -28,13 +28,25 @@ exchanges:
     retry_delay: 3s
     request_timeout: 10s
     max_attempts: 3
+    rate_limiter:
+      tokens_per_second: 80
+      burst: 20
   bybit:
     base_url: https://api.bybit.com
     request_timeout: 5s
     retry_delay: 3s
     max_attempts: 3
+    rate_limiter:
+      tokens_per_second: 90
+      burst: 10
   okx:
     base_url: https://www.okx.com
     request_timeout: 5s
     retry_delay: 3s
     max_attempts: 3
+    rate_limiter:
+      tokens_per_second: 8
+      burst: 2
+    history_rate_limiter:
+      tokens_per_second: 8
+      burst: 2

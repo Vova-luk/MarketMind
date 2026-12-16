@@ -24,7 +24,7 @@ func (r *repositoryStub) GetMarket(context.Context, int64) (domain.Market, error
 func (r *repositoryStub) GetActiveAlerts(context.Context, int64) ([]domain.Alert, error) {
 	return []domain.Alert{r.alert}, nil
 }
-func (r *repositoryStub) SetAlertNotified(_ context.Context, id int64, value bool) error {
+func (r *repositoryStub) SetAlertNotified(_ context.Context, id int64, value bool, receivedAt time.Time) error {
 	r.states[id] = value
 	return nil
 }

@@ -15,7 +15,7 @@ info:
     Единица отслеживания — spot-рынок (биржа + base_asset + quote_asset).
     Поддерживаются валюты котировки доступных биржевых пар, не только USDT.
     Цена означает количество quote_asset за одну единицу base_asset; конвертации нет.
-    BIGINT и десятичные значения — строки. Для подписки UI собирает подпись из base_asset и quote_asset.
+    Идентификаторы BIGINT и десятичные значения — строки. Для подписки UI собирает подпись из base_asset и quote_asset.
     Код quote_asset передаётся отдельно: символ валюты и формат числа выбирает UI.
     Базовая монета, валюта котировки и внешний ID сохранённого рынка неизменны;
     для другой пары создаётся отдельная подписка.
@@ -309,6 +309,8 @@ paths:
               example:
                 subscription_id: '18'
                 exchange_name: Binance
+                exchange_id: 1
+                external_id: BTCUSDT
                 price: '83781.00'
                 updated_at: '2026-11-09T08:30:00Z'
                 alerts:
@@ -357,6 +359,53 @@ paths:
         '401': {$ref: '#/components/responses/Unauthorized'}
         '404': {$ref: '#/components/responses/NotFound'}
         '500': {$ref: '#/components/responses/InternalError'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+  /subscriptions/{subscription_id}/candles:
+    parameters:
+    - {$ref: '#/components/parameters/SubscriptionId'}
+    get:
+      tags:
+      - Subscriptions
+      x-implementation-status: implemented
+      operationId: getSubscriptionCandles
+      summary: Получить закрытые свечи рынка из подписки
+      description: |
+        Рынок определяется по подписке текущего пользователя. Чужая или отсутствующая
+        подписка возвращает 404 SUBSCRIPTION_NOT_FOUND. Для отключённой биржи возвращается
+        404 EXCHANGE_NOT_FOUND.
+        Режимы 1d, 7d и 30d дают окна длительностью 24, 168 и 720 часов
+        со свечами 5m, 1h и 4h соответственно. Без start_ms окно заканчивается
+        на последней границе закрытой свечи в UTC. Левая граница включается, правая исключается.
+        Для предыдущего окна передайте start_ms за вычетом window_ms. Для следующего
+        прибавьте window_ms к start_ms. В обоих случаях используйте тот же range.
+        При листании вправо используйте начало первого окна как предел.
+      parameters:
+      - name: range
+        in: query
+        required: true
+        schema: {type: string, enum: [1d, 7d, 30d]}
+      - name: start_ms
+        in: query
+        description: |
+          Включающая левая граница окна в Unix-миллисекундах. Должна совпадать
+          с границей интервала свечи. Полное окно должно завершиться не позже последнего закрытия.
+          При открытии или обновлении графика опустите параметр, чтобы получить самое свежее окно.
+        schema: {type: integer, format: int64, minimum: 0}
+      responses:
+        '200':
+          description: Свечи от старых к новым, без повторов по времени открытия.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CandlePage'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '500': {$ref: '#/components/responses/InternalError'}
+        '501':
+          description: MARKET_CANDLES_NOT_IMPLEMENTED — версия Exchange-Data не поддерживает метод свечей.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
         '503': {$ref: '#/components/responses/Unavailable'}
   /subscriptions/{subscription_id}/alerts:
     parameters:
@@ -709,6 +758,7 @@ components:
         недоступно обязательное хранилище; MARKET_CATALOG_UNAVAILABLE — недоступен каталог
         инструментов для поиска или создания нового рынка; QUOTE_UNAVAILABLE — не удалось
         получить текущую цену для создания рынка или создания/изменения/включения алерта.
+        MARKET_CANDLES_UNAVAILABLE — источник свечей недоступен.
       content:
         application/json:
           schema: {$ref: '#/components/schemas/Error'}
@@ -893,6 +943,38 @@ components:
           maximum: 2147483647
           description: Номер следующей страницы или null. Страница за пределами списка возвращает пустой items и
             null.
+    CandlePage:
+      type: object
+      required: [start_ms, window_ms, interval, candles, has_older]
+      properties:
+        start_ms:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Начало окна в Unix-миллисекундах, включая пустые окна.
+        window_ms:
+          type: integer
+          format: int64
+          description: Длительность окна в миллисекундах. Используется как шаг листания.
+        interval: {type: string, enum: [5m, 1h, 4h]}
+        candles:
+          type: array
+          items: {$ref: '#/components/schemas/Candle'}
+        has_older:
+          type: boolean
+          description: Есть ли свечи раньше start_ms. Может быть true даже для пустого окна.
+    Candle:
+      type: object
+      required: [open_time_ms, open, high, low, close]
+      properties:
+        open_time_ms:
+          type: integer
+          format: int64
+          description: Время открытия свечи в Unix-миллисекундах.
+        open: {$ref: '#/components/schemas/PositiveDecimal'}
+        high: {$ref: '#/components/schemas/PositiveDecimal'}
+        low: {$ref: '#/components/schemas/PositiveDecimal'}
+        close: {$ref: '#/components/schemas/PositiveDecimal'}
     Subscription:
       type: object
       required:
@@ -941,9 +1023,13 @@ components:
       - {$ref: '#/components/schemas/Subscription'}
       - type: object
         required:
+        - exchange_id
+        - external_id
         - updated_at
         - alerts
         properties:
+          exchange_id: {$ref: '#/components/schemas/ExchangeId'}
+          external_id: {$ref: '#/components/schemas/ExternalInstrumentId'}
           updated_at:
             type: string
             format: date-time

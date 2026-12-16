@@ -16,21 +16,30 @@ import (
 	"marketmind/exchange-data/internal/adapters/outbound/crypto_exchanges/okx/dto"
 	"marketmind/exchange-data/internal/config"
 	"marketmind/exchange-data/internal/domain"
+
+	"golang.org/x/time/rate"
 )
 
 const exchangeName = "OKX"
 
 type OKXClient struct {
-	baseURL     string
-	retryDelay  time.Duration
-	maxAttempts int
-	logger      *slog.Logger
-	client      *http.Client
+	baseURL        string
+	retryDelay     time.Duration
+	maxAttempts    int
+	logger         *slog.Logger
+	client         *http.Client
+	priceLimiter   *rate.Limiter
+	historyLimiter *rate.Limiter
 }
 
 func NewOKXClient(cfg config.ExchangeConfig, logger *slog.Logger) *OKXClient {
 	if logger == nil {
 		logger = slog.Default()
+	}
+
+	historyConfig := cfg.Limiter
+	if cfg.HistoryLimiter != nil {
+		historyConfig = *cfg.HistoryLimiter
 	}
 
 	return &OKXClient{
@@ -41,6 +50,9 @@ func NewOKXClient(cfg config.ExchangeConfig, logger *slog.Logger) *OKXClient {
 		client: &http.Client{
 			Timeout: cfg.Timeout,
 		},
+
+		priceLimiter:   rate.NewLimiter(rate.Limit(cfg.Limiter.TokensPerSecond), cfg.Limiter.Burst),
+		historyLimiter: rate.NewLimiter(rate.Limit(historyConfig.TokensPerSecond), historyConfig.Burst),
 	}
 }
 
@@ -90,7 +102,7 @@ func (c *OKXClient) GetPrices(ctx context.Context, symbols []string) (*domain.Ma
 
 func (c *OKXClient) fetchTickers(ctx context.Context) ([]dto.ExchangePrice, error) {
 	var prices []dto.ExchangePrice
-	err := c.get(ctx, "/api/v5/market/tickers?instType=SPOT", func(body io.Reader) error {
+	err := c.get(ctx, "/api/v5/market/tickers?instType=SPOT", c.priceLimiter, func(body io.Reader) error {
 		var err error
 		prices, err = decodePrices(body)
 		return err

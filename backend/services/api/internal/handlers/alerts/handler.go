@@ -16,14 +16,15 @@ import (
 	"marketmind/utils/priceformat"
 )
 
-type AlertWriter interface {
+type alertService interface {
+	ListStats(ctx context.Context, telegramUserID int64, limit int, offset int64) ([]service.StatsItem, error)
 	Create(ctx context.Context, telegramUserID, subscriptionID int64, condition domain.Condition) (service.Result, error)
 	Update(ctx context.Context, telegramUserID, subscriptionID, alertID int64, patch service.Patch) (service.Result, error)
 	Delete(ctx context.Context, telegramUserID, subscriptionID, alertID int64) error
 }
 
 type Handler struct {
-	service       AlertWriter
+	service       alertService
 	subscriptions subscriptionReader
 	logger        *slog.Logger
 }
@@ -32,7 +33,7 @@ type subscriptionReader interface {
 	ListAlerts(ctx context.Context, telegramUserID, subscriptionID int64, limit int, offset int64) ([]subscriptions.Alert, string, error)
 }
 
-func NewHandler(service AlertWriter, subscriptions subscriptionReader, logger *slog.Logger) *Handler {
+func NewHandler(service alertService, subscriptions subscriptionReader, logger *slog.Logger) *Handler {
 	return &Handler{service: service, subscriptions: subscriptions, logger: logger}
 }
 

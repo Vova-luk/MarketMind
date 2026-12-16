@@ -34,9 +34,20 @@ func Load(path string, envPaths ...string) (*Config, error) {
 		Kafka:     KafkaConfig{Brokers: "localhost:29092,localhost:39092", PriceCheckedTopic: events.PricesCheckedTopic},
 		Scheduler: SchedulerConfig{Interval: 10 * time.Second},
 		Exchanges: ExchangesConfig{
-			Binance: ExchangeConfig{BaseURL: "https://data-api.binance.vision", Timeout: 10 * time.Second, RetryDelay: 3 * time.Second, MaxAttempts: 3},
-			Bybit:   ExchangeConfig{BaseURL: "https://api.bybit.com", Timeout: 5 * time.Second, MaxAttempts: 1},
-			OKX:     ExchangeConfig{BaseURL: "https://www.okx.com", Timeout: 5 * time.Second, MaxAttempts: 1},
+			Binance: ExchangeConfig{
+				BaseURL: "https://data-api.binance.vision", Timeout: 10 * time.Second,
+				RetryDelay: 3 * time.Second, MaxAttempts: 3,
+				Limiter: RateLimiterConfig{TokensPerSecond: 80, Burst: 20},
+			},
+			Bybit: ExchangeConfig{
+				BaseURL: "https://api.bybit.com", Timeout: 5 * time.Second, MaxAttempts: 1,
+				Limiter: RateLimiterConfig{TokensPerSecond: 90, Burst: 10},
+			},
+			OKX: ExchangeConfig{
+				BaseURL: "https://www.okx.com", Timeout: 5 * time.Second, MaxAttempts: 1,
+				Limiter:        RateLimiterConfig{TokensPerSecond: 8, Burst: 2},
+				HistoryLimiter: &RateLimiterConfig{TokensPerSecond: 8, Burst: 2},
+			},
 		},
 	}
 	decoder := yaml.NewDecoder(file)
