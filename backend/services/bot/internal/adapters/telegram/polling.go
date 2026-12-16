@@ -41,7 +41,28 @@ func (c *Client) getUpdates(ctx context.Context, offset int64) ([]Update, error)
 	return updates, nil
 }
 
+func (c *Client) setMyCommands(ctx context.Context) error {
+	type botCommand struct {
+		Command     string `json:"command"`
+		Description string `json:"description"`
+	}
+	request := struct {
+		Commands []botCommand      `json:"commands"`
+		Scope    map[string]string `json:"scope"`
+	}{
+		Commands: []botCommand{
+			{Command: commandStart[1:], Description: "Открыть MarketMind"},
+			{Command: commandInfo[1:], Description: "Узнать о боте и команде запуска"},
+		},
+		Scope: map[string]string{"type": "all_private_chats"},
+	}
+	return c.call(ctx, c.http, "setMyCommands", request, nil)
+}
+
 func (p *Poller) Run(ctx context.Context) error {
+	if err := p.client.setMyCommands(ctx); err != nil && ctx.Err() == nil {
+		p.logger.WarnContext(ctx, "Register Telegram commands", "error", err)
+	}
 	p.logger.InfoContext(ctx, "Telegram command polling started")
 	var offset int64
 	delay := time.Second
