@@ -16,18 +16,19 @@ import (
 )
 
 const (
-	botPathPrefix   = "bot"
-	sendMessagePath = "sendMessage"
-	maxResponseSize = 1 << 20
-	contentType     = "Content-Type"
-	jsonContentType = "application/json"
-	redactedToken   = "[redacted]"
+	botPathPrefix           = "bot"
+	sendMessagePath         = "sendMessage"
+	answerCallbackQueryPath = "answerCallbackQuery"
+	maxResponseSize         = 1 << 20
+	contentType             = "Content-Type"
+	jsonContentType         = "application/json"
+	redactedToken           = "[redacted]"
 )
 
 type sendMessageRequest struct {
 	ChatID      int64           `json:"chat_id"`
 	Text        string          `json:"text"`
-	ParseMode   string          `json:"parse_mode"`
+	ParseMode   string          `json:"parse_mode,omitempty"`
 	ReplyMarkup *inlineKeyboard `json:"reply_markup,omitempty"`
 }
 
@@ -91,6 +92,13 @@ func (c *Client) SendMessage(ctx context.Context, userID int64, text string) err
 
 func (c *Client) sendMessage(ctx context.Context, message sendMessageRequest) error {
 	return c.call(ctx, c.http, sendMessagePath, message, nil)
+}
+
+func (c *Client) answerCallbackQuery(ctx context.Context, id string) error {
+	request := struct {
+		ID string `json:"callback_query_id"`
+	}{ID: id}
+	return c.call(ctx, c.http, answerCallbackQueryPath, request, nil)
 }
 
 func (c *Client) call(ctx context.Context, client *http.Client, method string, request, result any) error {

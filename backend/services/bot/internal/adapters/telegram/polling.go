@@ -29,7 +29,11 @@ func (c *Client) getUpdates(ctx context.Context, offset int64) ([]Update, error)
 		Offset         int64    `json:"offset"`
 		Timeout        int      `json:"timeout"`
 		AllowedUpdates []string `json:"allowed_updates"`
-	}{Offset: offset, Timeout: int(pollTimeout / time.Second), AllowedUpdates: []string{"message"}}
+	}{
+		Offset:         offset,
+		Timeout:        int(pollTimeout / time.Second),
+		AllowedUpdates: []string{"message", "callback_query"},
+	}
 	var updates []Update
 	if err := c.call(ctx, c.pollHTTP, "getUpdates", request, &updates); err != nil {
 		return nil, err
