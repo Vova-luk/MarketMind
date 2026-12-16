@@ -20,10 +20,11 @@ type Subscription struct {
 
 type Detail struct {
 	Subscription
-	ExchangeID int32
-	ExternalID string
-	UpdatedAt  time.Time
-	Alerts     []Alert
+	ExchangeID      int32
+	ExternalID      string
+	UpdatedAt       time.Time
+	SubscriberCount int64
+	Alerts          []Alert
 }
 
 type MarketReference struct {

@@ -19,10 +19,11 @@ type subscriptionResponse struct {
 
 type detailResponse struct {
 	subscriptionResponse
-	ExchangeID int32           `json:"exchange_id"`
-	ExternalID string          `json:"external_id"`
-	UpdatedAt  time.Time       `json:"updated_at"`
-	Alerts     []alertResponse `json:"alerts"`
+	ExchangeID      int32           `json:"exchange_id"`
+	ExternalID      string          `json:"external_id"`
+	UpdatedAt       time.Time       `json:"updated_at"`
+	SubscriberCount int64           `json:"subscriber_count"`
+	Alerts          []alertResponse `json:"alerts"`
 }
 
 type candleResponse struct {
@@ -73,6 +74,7 @@ func toDetailResponse(detail domainsubscriptions.Detail) detailResponse {
 		ExchangeID:           detail.ExchangeID,
 		ExternalID:           detail.ExternalID,
 		UpdatedAt:            detail.UpdatedAt.UTC(),
+		SubscriberCount:      detail.SubscriberCount,
 		Alerts:               alerts,
 	}
 }
