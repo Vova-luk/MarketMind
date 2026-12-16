@@ -5,6 +5,7 @@ import {
   BellOff,
   Trash2,
   ChartCandlestick,
+  Users,
 } from 'lucide-react';
 
 import SegmentedControl from './SegmentedControl';
@@ -113,12 +114,30 @@ export default function CoinSheet({
           </h2>
           <span className="text-xs text-gray-400">{detail.exchange_name}</span>
         </div>
-        <div className="flex items-center gap-3 mt-2">
+        <div className="flex items-center justify-between
+                gap-3 mt-2 flex-wrap">
+
           <span className="text-2xl font-normal text-black">
             {detail.price !== null && detail.price !== undefined
               ? `${Number(detail.price).toLocaleString('ru-RU')} ${detail.quote_asset}`
               : 'Цена недоступна'}
           </span>
+
+          {detail.subscriber_count != null && (
+            <div
+              className="flex items-center gap-1.5
+                        bg-blue-50 text-blue-600
+                        rounded-full px-3 py-1.5
+                        shrink-0 ml-auto"
+            >
+              <Users className="w-4 h-4" />
+
+              <span className="text-sm font-medium tabular-nums">
+                {detail.subscriber_count.toLocaleString('ru-RU')}
+              </span>
+            </div>
+          )}
+
         </div>
       </div>
 
