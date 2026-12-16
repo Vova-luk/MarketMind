@@ -1,4 +1,4 @@
-import { useState, useId, useRef } from 'react';
+import { useState, useId, useRef, useEffect, useCallback } from 'react';
 import { Minus, Plus } from 'lucide-react';
 import { triggerHaptic } from '../utils/telegram';
 
@@ -83,6 +83,33 @@ export default function CandlePlot({
   const lastCandleRef = useRef(null);
   const lastHapticRef = useRef(-Infinity);
 
+  const timerRef = useRef(null);
+
+  const stopRepeat = useCallback(() => {
+    clearTimeout(timerRef.current);
+
+    timerRef.current = null;
+  }, []);
+
+  useEffect(() => {
+    window.addEventListener('blur', stopRepeat);
+
+    document.addEventListener(
+      'visibilitychange',
+      stopRepeat
+    );
+
+    return () => {
+      stopRepeat();
+
+      window.removeEventListener('blur', stopRepeat);
+
+      document.removeEventListener(
+        'visibilitychange',
+        stopRepeat
+      );
+    };
+  }, [page, stopRepeat]);
 
   const candles = page.candles
     .map(candle => ({
@@ -250,8 +277,67 @@ export default function CandlePlot({
   };
 
 
-  // Получение координат пальца или мыши
-// относительно SVG-графика
+  const getStepProps = direction => ({
+
+    style: {
+      touchAction: 'none',
+      userSelect: 'none',
+      WebkitTouchCallout: 'none',
+    },
+
+    onPointerDown(event) {
+      if (!event.isPrimary || event.button !== 0) {
+        return;
+      }
+
+      stopRepeat();
+
+      event.currentTarget.setPointerCapture(
+        event.pointerId
+      );
+
+      let index = selectedIndex;
+
+      const edge = direction < 0
+        ? 0
+        : candles.length - 1;
+      const step = (delay = 80) => {
+        if (index === edge) {
+          return;
+        }
+
+        index += direction;
+
+        selectCandleByIndex(index);
+        if (event.pointerType === 'touch') {
+          vibrate();
+        }
+        if (index !== edge) {
+          timerRef.current = setTimeout(
+            step,
+            delay
+          );
+        }
+      };
+
+      step(350);
+    },
+
+
+    onPointerUp: stopRepeat,
+    onPointerCancel: stopRepeat,
+    onLostPointerCapture: stopRepeat,
+    onContextMenu: event => event.preventDefault(),
+
+    onClick(event) {
+      if (event.detail === 0) {
+        selectCandleByIndex(
+          selectedIndex + direction
+        );
+      }
+    },
+
+  });
 
 const getPointerPosition = event => {
   const svg = event.currentTarget;
@@ -778,20 +864,19 @@ const handlePointerDown = event => {
             {/* Предыдущая свеча */}
 
             <button
-            type="button"
-            onClick={() =>
-                selectCandleByIndex(selectedIndex - 1)
-            }
-            disabled={selectedIndex === 0}
-            aria-label="Предыдущая свеча"
-            className="w-8 h-8 shrink-0 rounded-lg
+              type="button"
+              {...getStepProps(-1)}
+              disabled={selectedIndex === 0}
+              aria-label="Предыдущая свеча"
+              className="w-8 h-8 shrink-0 rounded-lg
                         flex items-center justify-center
                         border border-gray-200 text-gray-500
                         cursor-pointer active:bg-gray-100
+                        active:scale-95 transition-transform
                         disabled:opacity-30
                         disabled:cursor-default"
             >
-            <Minus className="w-4 h-4" />
+              <Minus className="w-4 h-4" />
             </button>
 
 
@@ -824,22 +909,20 @@ const handlePointerDown = event => {
 
 
             {/* Следующая свеча */}
-
             <button
-            type="button"
-            onClick={() =>
-                selectCandleByIndex(selectedIndex + 1)
-            }
-            disabled={selectedIndex === candles.length - 1}
-            aria-label="Следующая свеча"
-            className="w-8 h-8 shrink-0 rounded-lg
+              type="button"
+              {...getStepProps(1)}
+              disabled={selectedIndex === candles.length - 1}
+              aria-label="Следующая свеча"
+              className="w-8 h-8 shrink-0 rounded-lg
                         flex items-center justify-center
                         border border-gray-200 text-gray-500
                         cursor-pointer active:bg-gray-100
+                        active:scale-95 transition-transform
                         disabled:opacity-30
                         disabled:cursor-default"
             >
-            <Plus className="w-4 h-4" />
+              <Plus className="w-4 h-4" />
             </button>
 
         </div>
