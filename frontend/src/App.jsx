@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { Plus, X, AlertCircle } from 'lucide-react';
 import Header from './components/Header';
+import AlertStatistics from './components/AlertStatistics';
 import CoinCard from './components/CoinCard';
 import SearchSheet from './components/SearchSheet';
 import CoinSheet from './components/CoinSheet';
@@ -13,6 +14,7 @@ import {
   createAlertApi,
   toggleAlertApi,
   deleteAlertApi,
+  getAllAlertStatsApi,
 } from './api/marketApi';
 
 const MAX_SUBSCRIPTIONS = 10;
@@ -24,6 +26,15 @@ export default function App() {
   const [subscriptions, setSubscriptions] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [serverError, setServerError] = useState(false);
+  const [statistics, setStatistics] = useState([]);
+  const [isStatsLoading, setIsStatsLoading] = useState(true);
+  const [statsError, setStatsError] = useState(false);
+  const [statsRevision, setStatsRevision] = useState(0);
+  const [selectedAlertId, setSelectedAlertId] = useState(null);
+
+  const refreshStatistics = () => {
+    setStatsRevision(prev => prev + 1);
+  };
 
   const [activeSheet, setActiveSheet] = useState(null);
   const [selectedDetail, setSelectedDetail] = useState(null);
@@ -57,6 +68,7 @@ export default function App() {
 
     try {
       await deleteSubscriptionApi(idToRemove);
+      refreshStatistics();
 
       setSubscriptions(prev =>
         prev.filter(
@@ -92,6 +104,76 @@ export default function App() {
     loadInitial();
   }, []);
 
+
+  useEffect(() => {
+    if (isLoading || serverError) {
+      return;
+    }
+
+    const controller = new AbortController();
+
+    const loadStatistics = async () => {
+      setIsStatsLoading(true);
+      setStatsError(false);
+
+      try {
+        const data = await getAllAlertStatsApi(
+          controller.signal
+        );
+
+        if (!controller.signal.aborted) {
+          setStatistics(data);
+        }
+
+      } catch (error) {
+        if (controller.signal.aborted) {
+          return;
+        }
+
+        console.error(
+          'Ошибка загрузки статистики:',
+          error
+        );
+
+        setStatsError(true);
+
+      } finally {
+        if (!controller.signal.aborted) {
+          setIsStatsLoading(false);
+        }
+      }
+    };
+
+    loadStatistics();
+
+    return () => {
+      controller.abort();
+    };
+  }, [isLoading, serverError, statsRevision]);
+
+
+  // Обновление при возвращении в приложение
+
+  useEffect(() => {
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        refreshStatistics();
+      }
+    };
+
+    document.addEventListener(
+      'visibilitychange',
+      handleVisibilityChange
+    );
+
+    return () => {
+      document.removeEventListener(
+        'visibilitychange',
+        handleVisibilityChange
+      );
+    };
+  }, []);
+
   const updateSubscriptionAlerts = (subscriptionId, updateFn) => {
     setSelectedDetail((prev) => {
       if (!prev || prev.subscription_id !== subscriptionId) return prev;
@@ -108,18 +190,59 @@ export default function App() {
   };
 
   // Карточка монеты
-  const handleOpenSubscription = async (subscriptionId) => {
-    triggerHaptic('light');
+  // Открытие карточки монеты
+
+const handleOpenSubscription = async (
+    subscriptionId,
+    alertId = null
+  ) => {
     const baseSub = subscriptions.find(
-      (s) => s.subscription_id === subscriptionId
+      sub => sub.subscription_id === subscriptionId
     );
-    setSelectedDetail({ ...baseSub, alerts: baseSub?.alerts || [] });
+
+    if (!baseSub) {
+      showToast('Подписка больше недоступна');
+
+      refreshStatistics();
+
+      return;
+    }
+
+    triggerHaptic('light');
+
+    setSelectedAlertId(alertId);
+
+    setSelectedDetail({
+      ...baseSub,
+      alerts: baseSub.alerts || [],
+    });
+
     setActiveSheet('coin');
 
     try {
-      const detail = await getSubscriptionDetailApi(subscriptionId);
-      setSelectedDetail(detail);
-    } catch (e) {}
+      const detail = await getSubscriptionDetailApi(
+        subscriptionId
+      );
+
+      setSelectedDetail(prev => {
+        if (
+          !prev ||
+          prev.subscription_id !== subscriptionId
+        ) {
+          return prev;
+        }
+
+        return detail;
+      });
+
+    } catch (e) {
+      console.error(
+        'Ошибка загрузки карточки монеты:',
+        e
+      );
+
+      showToast('Не удалось обновить данные монеты');
+    }
   };
 
   // Добавить / удалить подписку
@@ -157,6 +280,7 @@ export default function App() {
 
     try {
       const createdAlert = await createAlertApi(subId, alertPayload);
+      refreshStatistics();
       setSelectedDetail((prev) => ({
         ...prev,
         alerts: [...(prev.alerts || []), createdAlert],
@@ -188,6 +312,7 @@ export default function App() {
 
     try {
       await deleteAlertApi(subId, alertId);
+      refreshStatistics();
       updateSubscriptionAlerts(subId, (alerts) =>
         alerts.filter((a) => a.alert_id !== alertId)
       );
@@ -207,6 +332,35 @@ export default function App() {
             : ''
         }`}
       >
+        {/* статистика */}
+
+        {!isLoading && !serverError && (
+          <AlertStatistics
+            statistics={statistics}
+            isLoading={isStatsLoading}
+            error={statsError}
+            onRetry={refreshStatistics}
+            onOpenSubscription={handleOpenSubscription}
+          />
+        )}
+        {!isLoading &&
+          !serverError &&
+          subscriptions.length > 0 && (
+            <div className="flex items-center justify-between
+                            px-0.5 pt-1">
+
+              <span className="text-sm font-semibold
+                              text-gray-900">
+                Отслеживаемые
+              </span>
+
+              <span className="text-xs text-gray-400
+                              tabular-nums">
+                {subscriptions.length} / {MAX_SUBSCRIPTIONS}
+              </span>
+
+            </div>
+        )}
         {isLoading ? (
           [1, 2, 3].map((n) => (
             <div
@@ -276,6 +430,7 @@ export default function App() {
               <CoinSheet
                 key={selectedDetail.subscription_id}
                 detail={selectedDetail}
+                selectedAlertId={selectedAlertId}
                 onAddAlert={handleAddAlert}
                 onToggleAlert={handleToggleAlert}
                 onDeleteAlert={handleDeleteAlert}
