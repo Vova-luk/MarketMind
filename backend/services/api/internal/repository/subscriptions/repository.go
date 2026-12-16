@@ -75,6 +75,12 @@ func (r *Repository) ListAlerts(ctx context.Context, telegramUserID, subscriptio
 func (r *Repository) getDetail(ctx context.Context, telegramUserID, subscriptionID int64, alertLimit *int, alertOffset int64) (domainsubscriptions.Detail, error) {
 	rows, err := r.pool.Query(ctx, `
 		SELECT `+subscriptionColumns+`, m.exchange_id, m.external_id, m.updated_at,
+		       CASE WHEN $3::bigint IS NULL THEN (
+		           SELECT COUNT(DISTINCT sub.user_id)
+		           FROM market_mind.subscriptions AS sub
+		           JOIN market_mind.markets AS market ON market.id = sub.market_id
+		           WHERE market.base_asset = m.base_asset AND market.quote_asset = m.quote_asset
+		       ) ELSE 0 END AS subscriber_count,
 		       a.id, a.type, a.value::text, a.direction, a.reference_price::text,
 		       (CASE a.type
 		           WHEN $5 THEN a.value
@@ -106,7 +112,7 @@ func (r *Repository) getDetail(ctx context.Context, telegramUserID, subscription
 		var value, referencePrice, targetPrice *string
 		var isActive *bool
 		if err := rows.Scan(&detail.ID, &detail.BaseAsset, &detail.QuoteAsset,
-			&detail.ExchangeName, &detail.Price, &detail.ExchangeID, &detail.ExternalID, &detail.UpdatedAt,
+			&detail.ExchangeName, &detail.Price, &detail.ExchangeID, &detail.ExternalID, &detail.UpdatedAt, &detail.SubscriberCount,
 			&alertID, &alertType, &value, &direction, &referencePrice, &targetPrice, &isActive); err != nil {
 			return domainsubscriptions.Detail{}, fmt.Errorf("scan subscription detail: %w", err)
 		}
