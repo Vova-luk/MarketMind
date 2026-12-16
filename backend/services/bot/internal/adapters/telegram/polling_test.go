@@ -1,6 +1,7 @@
 package telegram
 
 import (
+	"context"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -69,8 +70,8 @@ func TestPollCommandsAndButtons(t *testing.T) {
 	if err := poller.poll(t.Context(), &offset); err != nil {
 		t.Fatal(err)
 	}
-	if offset != 7 || len(messages) != 5 {
-		t.Fatalf("got offset %d and %d replies, want offset 7 and 5 replies", offset, len(messages))
+	if offset != 7 || len(messages) != 6 {
+		t.Fatalf("got offset %d and %d replies, want offset 7 and 6 replies", offset, len(messages))
 	}
 	for _, message := range messages {
 		if message.ChatID != 42 {
@@ -81,19 +82,70 @@ func TestPollCommandsAndButtons(t *testing.T) {
 		{Text: "/start", CallbackData: "/start"},
 		{Text: "/info", CallbackData: "/info"},
 	}}}
-	if messages[0].Text != "Неизвестная команда" || !reflect.DeepEqual(messages[0].ReplyMarkup, wantMenu) {
-		t.Fatalf("unexpected unknown command reply: %+v", messages[0])
+	for i, prefix := range []string{"Я понимаю только команды", "Неизвестная команда."} {
+		message := messages[i]
+		if !strings.HasPrefix(message.Text, prefix) ||
+			!strings.Contains(message.Text, "Отправьте /info") ||
+			!strings.Contains(message.Text, "/start") ||
+			!reflect.DeepEqual(message.ReplyMarkup, wantMenu) {
+			t.Fatalf("unexpected fallback reply: %+v", message)
+		}
 	}
-	if !strings.Contains(messages[1].Text, "В MarketMind можно") || !reflect.DeepEqual(messages[1], messages[3]) {
+	if !strings.Contains(messages[2].Text, "В MarketMind можно") || !strings.Contains(messages[2].Text, "/start") || !reflect.DeepEqual(messages[2], messages[4]) {
 		t.Fatal("the /info command and button should return the same description")
 	}
 	wantStartKeyboard := &inlineKeyboard{Rows: [][]inlineKeyboardButton{{
 		{Text: "Открыть MarketMind", WebApp: &webAppInfo{URL: miniAppURL}},
 	}}}
-	if !reflect.DeepEqual(messages[2].ReplyMarkup, wantStartKeyboard) || !reflect.DeepEqual(messages[2], messages[4]) {
+	if !reflect.DeepEqual(messages[3].ReplyMarkup, wantStartKeyboard) || !reflect.DeepEqual(messages[3], messages[5]) {
 		t.Fatal("the /start command and button should both return the Mini App keyboard")
 	}
 	if !slices.Equal(acknowledgements, []string{"info-button", "start-button"}) {
 		t.Fatalf("unexpected callback acknowledgements: %v", acknowledgements)
+	}
+}
+
+func TestPollerRegistersPrivateChatCommands(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+
+	var methods []string
+	httpClient := &http.Client{Transport: testTransport(func(req *http.Request) (*http.Response, error) {
+		methods = append(methods, req.URL.Path)
+		switch req.URL.Path {
+		case "/bottest/setMyCommands":
+			var request struct {
+				Commands []struct {
+					Command     string `json:"command"`
+					Description string `json:"description"`
+				} `json:"commands"`
+				Scope struct {
+					Type string `json:"type"`
+				} `json:"scope"`
+			}
+			if err := json.NewDecoder(req.Body).Decode(&request); err != nil {
+				t.Fatal(err)
+			}
+			if request.Scope.Type != "all_private_chats" || len(request.Commands) != 2 ||
+				request.Commands[0].Command != "start" || request.Commands[1].Command != "info" ||
+				request.Commands[0].Description == "" || request.Commands[1].Description == "" {
+				t.Fatalf("unexpected command registration: %+v", request)
+			}
+		case "/bottest/getUpdates":
+			cancel()
+			return nil, ctx.Err()
+		default:
+			t.Fatalf("unexpected Telegram request: %s", req.URL.Path)
+		}
+		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(`{"ok":true,"result":true}`))}, nil
+	})}
+	client := &Client{http: httpClient, pollHTTP: httpClient, endpoint: "https://telegram.example/bottest"}
+	poller := NewPoller(client, NewHandler(client, "https://marketmind.example"), nil)
+
+	if err := poller.Run(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(methods, []string{"/bottest/setMyCommands", "/bottest/getUpdates"}) {
+		t.Fatalf("unexpected request order: %v", methods)
 	}
 }

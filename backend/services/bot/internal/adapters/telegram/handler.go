@@ -10,6 +10,7 @@ import (
 const (
 	commandStart = "/start"
 	commandInfo  = "/info"
+	commandHint  = "Отправьте /info, чтобы узнать о боте и о том, как открыть приложение командой /start."
 )
 
 type Update struct {
@@ -79,7 +80,7 @@ func (h *Handler) HandleUpdate(ctx context.Context, update Update) error {
 }
 
 func (h *Handler) handleCommand(ctx context.Context, message *Message, command string) error {
-	if message == nil || message.Chat.Type != "private" || message.Chat.ID == 0 || !strings.HasPrefix(command, "/") {
+	if message == nil || message.Chat.Type != "private" || message.Chat.ID == 0 {
 		return nil
 	}
 
@@ -94,7 +95,10 @@ func (h *Handler) handleCommand(ctx context.Context, message *Message, command s
 	case commandInfo:
 		reply.Text = "В MarketMind можно отслеживать цены криптовалют на разных биржах, добавлять торговые пары в список наблюдения и получать уведомления, когда цена достигнет заданного уровня или изменится на заданный процент.\n\nЧтобы открыть приложение, используйте /start."
 	default:
-		reply.Text = "Неизвестная команда"
+		reply.Text = "Я понимаю только команды /start и /info. " + commandHint
+		if strings.HasPrefix(command, "/") {
+			reply.Text = "Неизвестная команда. " + commandHint
+		}
 		reply.ReplyMarkup = &inlineKeyboard{Rows: [][]inlineKeyboardButton{{
 			{Text: commandStart, CallbackData: commandStart},
 			{Text: commandInfo, CallbackData: commandInfo},
