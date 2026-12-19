@@ -1,0 +1,5 @@
+chronos-forecasting==3.0.0
+fastapi==0.115.12
+uvicorn==0.34.3
+numpy>=2,<3
+pydantic>=2.7,<3
