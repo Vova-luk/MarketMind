@@ -53,7 +53,7 @@ func TestSubscriptionCandlesRoute(t *testing.T) {
 	})
 	request := func(client exchangedatapb.MarketCandlesServiceClient, path string, telegramUserID int64) *httptest.ResponseRecorder {
 		source := exchangedata.NewCandles(client, time.Second)
-		handler := subscriptionhandlers.NewHandler(nil, nil, marketservice.NewCandleService(reader, source), logger)
+		handler := subscriptionhandlers.NewHandler(nil, nil, marketservice.NewCandleService(reader, source), nil, logger)
 		router := NewRouter(logger, botToken, users, nil, handler, nil, nil)
 		req := httptest.NewRequest(http.MethodGet, path, nil)
 		if telegramUserID != 0 {

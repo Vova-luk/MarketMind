@@ -49,7 +49,7 @@ func (s *CandleService) GetCandles(ctx context.Context, exchangeName, externalID
 	}
 	step := time.Duration(window.Interval)
 	switch window.Interval {
-	case domain.FiveMinutes, domain.OneHour, domain.FourHours:
+	case domain.FiveMinutes, domain.OneHour, domain.FourHours, domain.OneDay:
 	default:
 		return CandlePage{}, ErrInvalidCandleQuery
 	}

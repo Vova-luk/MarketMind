@@ -30,6 +30,8 @@ func (c *Candles) GetCandles(ctx context.Context, exchangeName, externalID strin
 		interval = exchangedata.CandleInterval_CANDLE_INTERVAL_1_HOUR
 	case marketservice.FourHours:
 		interval = exchangedata.CandleInterval_CANDLE_INTERVAL_4_HOURS
+	case marketservice.OneDay:
+		interval = exchangedata.CandleInterval_CANDLE_INTERVAL_1_DAY
 	default:
 		return marketservice.CandlePage{}, fmt.Errorf("unsupported candle interval: %q", window.Interval)
 	}

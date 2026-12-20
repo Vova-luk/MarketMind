@@ -15,7 +15,8 @@ info:
     Единица отслеживания — spot-рынок (биржа + base_asset + quote_asset).
     Поддерживаются валюты котировки доступных биржевых пар, не только USDT.
     Цена означает количество quote_asset за одну единицу base_asset; конвертации нет.
-    Идентификаторы BIGINT и десятичные значения — строки. Для подписки UI собирает подпись из base_asset и quote_asset.
+    Идентификаторы BIGINT и десятичные значения — строки. Приближённые значения AI-прогноза передаются числами.
+    Для подписки UI собирает подпись из base_asset и quote_asset.
     Код quote_asset передаётся отдельно: символ валюты и формат числа выбирает UI.
     Базовая монета, валюта котировки и внешний ID сохранённого рынка неизменны;
     для другой пары создаётся отдельная подписка.
@@ -407,6 +408,68 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/Error'}
         '503': {$ref: '#/components/responses/Unavailable'}
+  /subscriptions/{subscription_id}/forecast:
+    parameters:
+    - {$ref: '#/components/parameters/SubscriptionId'}
+    post:
+      tags:
+      - Subscriptions
+      x-implementation-status: implemented
+      operationId: forecastSubscriptionPrice
+      summary: Получить AI-прогноз движения цены рынка
+      description: |
+        Рынок определяется по подписке текущего пользователя. Чужая или отсутствующая
+        подписка возвращает 404 SUBSCRIPTION_NOT_FOUND. Для отключённой биржи возвращается
+        404 EXCHANGE_NOT_FOUND.
+        API использует до 300 последних закрытых свечей. Горизонт 1d использует
+        часовые свечи и возвращает 24 точки, 7d — четырёхчасовые свечи и 42 точки,
+        30d — дневные свечи и 30 точек. Требуется минимум 128 последовательных свечей
+        вплоть до последней закрытой свечи. Все временные границы определяются в UTC.
+        Прогноз строится от времени закрытия последней исходной свечи (as_of).
+        API вызывает ForecastService/Predict сервиса AI через gRPC.
+        Внутренний контракт находится в ../proto/ai/forecast.proto.
+        Повторные запросы на тот же рынок и горизонт могут использовать кэш до
+        закрытия следующей свечи выбранного интервала.
+        P50 — прогнозная медиана, P10 и P90 — границы центрального 80%-го
+        прогнозного диапазона модели для отдельной точки.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ForecastRequest'}
+            example: {horizon: 7d}
+      responses:
+        '200':
+          description: Прогноз цены в валюте котировки рынка.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Forecast'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '415': {$ref: '#/components/responses/UnsupportedMediaType'}
+        '422':
+          description: INSUFFICIENT_FORECAST_HISTORY — недостаточно последовательных закрытых свечей.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
+        '429':
+          description: FORECAST_BUSY — AI Service занят вычислением другого прогноза.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
+        '500': {$ref: '#/components/responses/InternalError'}
+        '501':
+          description: MARKET_CANDLES_NOT_IMPLEMENTED — версия Exchange-Data не поддерживает метод свечей.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+        '504':
+          description: FORECAST_TIMEOUT — истекло время ожидания прогноза.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
   /subscriptions/{subscription_id}/alerts:
     parameters:
     - {$ref: '#/components/parameters/SubscriptionId'}
@@ -758,7 +821,8 @@ components:
         недоступно обязательное хранилище; MARKET_CATALOG_UNAVAILABLE — недоступен каталог
         инструментов для поиска или создания нового рынка; QUOTE_UNAVAILABLE — не удалось
         получить текущую цену для создания рынка или создания/изменения/включения алерта.
-        MARKET_CANDLES_UNAVAILABLE — источник свечей недоступен.
+        MARKET_CANDLES_UNAVAILABLE — источник свечей недоступен;
+        FORECAST_UNAVAILABLE — AI Service недоступен или не смог вернуть корректный прогноз.
       content:
         application/json:
           schema: {$ref: '#/components/schemas/Error'}
@@ -975,6 +1039,56 @@ components:
         high: {$ref: '#/components/schemas/PositiveDecimal'}
         low: {$ref: '#/components/schemas/PositiveDecimal'}
         close: {$ref: '#/components/schemas/PositiveDecimal'}
+    ForecastRequest:
+      type: object
+      required: [horizon]
+      additionalProperties: false
+      properties:
+        horizon: {type: string, enum: [1d, 7d, 30d]}
+    Forecast:
+      type: object
+      required: [horizon, interval, as_of, reference_price, predicted_price, predicted_change_percent, quote_asset, model, points]
+      properties:
+        horizon: {type: string, enum: [1d, 7d, 30d]}
+        interval: {type: string, enum: [1h, 4h, 1d]}
+        as_of:
+          type: string
+          format: date-time
+          description: Время закрытия последней исходной свечи в UTC.
+        reference_price:
+          type: number
+          format: double
+          exclusiveMinimum: 0
+          description: Цена закрытия последней исходной свечи.
+        predicted_price:
+          type: number
+          format: double
+          description: Медианный прогноз цены на конец горизонта.
+        predicted_change_percent:
+          type: number
+          format: double
+          description: Изменение predicted_price относительно reference_price в процентах.
+        quote_asset: {$ref: '#/components/schemas/AssetCode'}
+        model:
+          type: string
+          examples: [amazon/chronos-3-mini]
+        points:
+          type: array
+          minItems: 24
+          maxItems: 42
+          description: Прогнозные точки в хронологическом порядке с шагом interval.
+          items: {$ref: '#/components/schemas/ForecastPoint'}
+    ForecastPoint:
+      type: object
+      required: [timestamp, p10, p50, p90]
+      properties:
+        timestamp:
+          type: string
+          format: date-time
+          description: Время закрытия прогнозной свечи в UTC.
+        p10: {type: number, format: double}
+        p50: {type: number, format: double}
+        p90: {type: number, format: double}
     Subscription:
       type: object
       required:

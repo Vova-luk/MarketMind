@@ -23,7 +23,7 @@ func TestPopularCoinsRoute(t *testing.T) {
 		{BaseAsset: "ETH", QuoteAsset: "USDT", Count: 15},
 		{BaseAsset: "SOL", QuoteAsset: "USDT", Count: 9},
 	}}
-	handler := subscriptionhandlers.NewHandler(nil, subscriptionservice.NewService(store, 10), nil, logger)
+	handler := subscriptionhandlers.NewHandler(nil, subscriptionservice.NewService(store, 10), nil, nil, logger)
 	router := NewRouter(logger, botToken, userhandlers.NewHandler(registerUserStub(nil), logger), nil, handler, nil, nil)
 
 	request := func(auth string) *httptest.ResponseRecorder {

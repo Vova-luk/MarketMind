@@ -9,6 +9,7 @@ import (
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
 
+	"marketmind/api/internal/adapters/ai"
 	"marketmind/api/internal/adapters/exchangedata"
 	"marketmind/api/internal/config"
 	alerthandlers "marketmind/api/internal/handlers/alerts"
@@ -24,6 +25,7 @@ import (
 	alertservice "marketmind/api/internal/service/alerts"
 	marketservice "marketmind/api/internal/service/markets"
 	subscriptionservice "marketmind/api/internal/service/subscriptions"
+	aipb "marketmind/gen/go/ai"
 	"marketmind/gen/go/api"
 	exchangedatapb "marketmind/gen/go/exchangedata"
 	"marketmind/utils/logger"
@@ -90,6 +92,17 @@ func (a *Application) initRouter() error {
 	a.shutdownFuncs = append(a.shutdownFuncs, conn.Close)
 	catalog := exchangedata.NewCatalog(exchangedatapb.NewMarketSearchServiceClient(conn), timeout)
 	candles := exchangedata.NewCandles(exchangedatapb.NewMarketCandlesServiceClient(conn), timeout)
+	aiAddress := cmp.Or(a.config.String("ai.address"), "127.0.0.1:50052")
+	aiTimeout := cmp.Or(a.config.Duration("ai.request_timeout"), 30*time.Second)
+	if aiTimeout < 0 {
+		return fmt.Errorf("ai.request_timeout must be positive")
+	}
+	aiConn, err := grpc.NewClient(aiAddress, grpc.WithTransportCredentials(insecure.NewCredentials()))
+	if err != nil {
+		return fmt.Errorf("create AI client: %w", err)
+	}
+	a.shutdownFuncs = append(a.shutdownFuncs, aiConn.Close)
+	predictor := ai.NewClient(aipb.NewForecastServiceClient(aiConn), aiTimeout)
 
 	botToken := a.config.String("telegram.bot_token")
 	users := userhandlers.NewHandler(userrepository.NewRepository(a.database), a.logger)
@@ -99,7 +112,8 @@ func (a *Application) initRouter() error {
 	subscriptionRepo := subscriptionrepository.NewRepository(a.database)
 	addSubscriptions := subscriptionservice.NewService(subscriptionRepo, a.config.Int("subscriptions.limit"))
 	subscriptionCandles := marketservice.NewCandleService(subscriptionRepo, candles)
-	subscriptions := subscriptionhandlers.NewHandler(subscriptionRepo, addSubscriptions, subscriptionCandles, a.logger)
+	forecasts := marketservice.NewForecastService(subscriptionRepo, candles, predictor, timeout+aiTimeout)
+	subscriptions := subscriptionhandlers.NewHandler(subscriptionRepo, addSubscriptions, subscriptionCandles, forecasts, a.logger)
 	alerts := alertservice.NewService(
 		alertrepository.NewRepository(a.database),
 		a.config.Int("alerts.active_limit"),

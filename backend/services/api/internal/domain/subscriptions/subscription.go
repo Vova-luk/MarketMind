@@ -30,6 +30,7 @@ type Detail struct {
 type MarketReference struct {
 	Exchange   Exchange
 	ExternalID string
+	QuoteAsset string
 }
 
 type Alert struct {

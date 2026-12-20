@@ -33,6 +33,8 @@ func (h *CandlesHandler) GetCandles(ctx context.Context, req *exchangedata.GetCa
 		interval = domain.OneHour
 	case exchangedata.CandleInterval_CANDLE_INTERVAL_4_HOURS:
 		interval = domain.FourHours
+	case exchangedata.CandleInterval_CANDLE_INTERVAL_1_DAY:
+		interval = domain.OneDay
 	default:
 		return nil, status.Error(codes.InvalidArgument, "Unsupported candle interval")
 	}
