@@ -34,17 +34,17 @@ class ForecastServiceStub(object):
         Args:
             channel: A grpc.Channel.
         """
-        self.Predict = channel.unary_unary(
-                '/marketmind.ai.v1.ForecastService/Predict',
-                request_serializer=forecast__pb2.PredictRequest.SerializeToString,
-                response_deserializer=forecast__pb2.PredictResponse.FromString,
+        self.PredictCandles = channel.unary_unary(
+                '/marketmind.ai.v1.ForecastService/PredictCandles',
+                request_serializer=forecast__pb2.PredictCandlesRequest.SerializeToString,
+                response_deserializer=forecast__pb2.PredictCandlesResponse.FromString,
                 _registered_method=True)
 
 
 class ForecastServiceServicer(object):
     """Missing associated documentation comment in .proto file."""
 
-    def Predict(self, request, context):
+    def PredictCandles(self, request, context):
         """Missing associated documentation comment in .proto file."""
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
@@ -53,10 +53,10 @@ class ForecastServiceServicer(object):
 
 def add_ForecastServiceServicer_to_server(servicer, server):
     rpc_method_handlers = {
-            'Predict': grpc.unary_unary_rpc_method_handler(
-                    servicer.Predict,
-                    request_deserializer=forecast__pb2.PredictRequest.FromString,
-                    response_serializer=forecast__pb2.PredictResponse.SerializeToString,
+            'PredictCandles': grpc.unary_unary_rpc_method_handler(
+                    servicer.PredictCandles,
+                    request_deserializer=forecast__pb2.PredictCandlesRequest.FromString,
+                    response_serializer=forecast__pb2.PredictCandlesResponse.SerializeToString,
             ),
     }
     generic_handler = grpc.method_handlers_generic_handler(
@@ -70,7 +70,7 @@ class ForecastService(object):
     """Missing associated documentation comment in .proto file."""
 
     @staticmethod
-    def Predict(request,
+    def PredictCandles(request,
             target,
             options=(),
             channel_credentials=None,
@@ -83,9 +83,9 @@ class ForecastService(object):
         return grpc.experimental.unary_unary(
             request,
             target,
-            '/marketmind.ai.v1.ForecastService/Predict',
-            forecast__pb2.PredictRequest.SerializeToString,
-            forecast__pb2.PredictResponse.FromString,
+            '/marketmind.ai.v1.ForecastService/PredictCandles',
+            forecast__pb2.PredictCandlesRequest.SerializeToString,
+            forecast__pb2.PredictCandlesResponse.FromString,
             options,
             channel_credentials,
             insecure,

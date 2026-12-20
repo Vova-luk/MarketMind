@@ -19,14 +19,14 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	ForecastService_Predict_FullMethodName = "/marketmind.ai.v1.ForecastService/Predict"
+	ForecastService_PredictCandles_FullMethodName = "/marketmind.ai.v1.ForecastService/PredictCandles"
 )
 
 // ForecastServiceClient is the client API for ForecastService service.
 //
 // For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
 type ForecastServiceClient interface {
-	Predict(ctx context.Context, in *PredictRequest, opts ...grpc.CallOption) (*PredictResponse, error)
+	PredictCandles(ctx context.Context, in *PredictCandlesRequest, opts ...grpc.CallOption) (*PredictCandlesResponse, error)
 }
 
 type forecastServiceClient struct {
@@ -37,10 +37,10 @@ func NewForecastServiceClient(cc grpc.ClientConnInterface) ForecastServiceClient
 	return &forecastServiceClient{cc}
 }
 
-func (c *forecastServiceClient) Predict(ctx context.Context, in *PredictRequest, opts ...grpc.CallOption) (*PredictResponse, error) {
+func (c *forecastServiceClient) PredictCandles(ctx context.Context, in *PredictCandlesRequest, opts ...grpc.CallOption) (*PredictCandlesResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(PredictResponse)
-	err := c.cc.Invoke(ctx, ForecastService_Predict_FullMethodName, in, out, cOpts...)
+	out := new(PredictCandlesResponse)
+	err := c.cc.Invoke(ctx, ForecastService_PredictCandles_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -51,7 +51,7 @@ func (c *forecastServiceClient) Predict(ctx context.Context, in *PredictRequest,
 // All implementations must embed UnimplementedForecastServiceServer
 // for forward compatibility.
 type ForecastServiceServer interface {
-	Predict(context.Context, *PredictRequest) (*PredictResponse, error)
+	PredictCandles(context.Context, *PredictCandlesRequest) (*PredictCandlesResponse, error)
 	mustEmbedUnimplementedForecastServiceServer()
 }
 
@@ -62,8 +62,8 @@ type ForecastServiceServer interface {
 // pointer dereference when methods are called.
 type UnimplementedForecastServiceServer struct{}
 
-func (UnimplementedForecastServiceServer) Predict(context.Context, *PredictRequest) (*PredictResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method Predict not implemented")
+func (UnimplementedForecastServiceServer) PredictCandles(context.Context, *PredictCandlesRequest) (*PredictCandlesResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method PredictCandles not implemented")
 }
 func (UnimplementedForecastServiceServer) mustEmbedUnimplementedForecastServiceServer() {}
 func (UnimplementedForecastServiceServer) testEmbeddedByValue()                         {}
@@ -86,20 +86,20 @@ func RegisterForecastServiceServer(s grpc.ServiceRegistrar, srv ForecastServiceS
 	s.RegisterService(&ForecastService_ServiceDesc, srv)
 }
 
-func _ForecastService_Predict_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(PredictRequest)
+func _ForecastService_PredictCandles_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(PredictCandlesRequest)
 	if err := dec(in); err != nil {
 		return nil, err
 	}
 	if interceptor == nil {
-		return srv.(ForecastServiceServer).Predict(ctx, in)
+		return srv.(ForecastServiceServer).PredictCandles(ctx, in)
 	}
 	info := &grpc.UnaryServerInfo{
 		Server:     srv,
-		FullMethod: ForecastService_Predict_FullMethodName,
+		FullMethod: ForecastService_PredictCandles_FullMethodName,
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(ForecastServiceServer).Predict(ctx, req.(*PredictRequest))
+		return srv.(ForecastServiceServer).PredictCandles(ctx, req.(*PredictCandlesRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -112,8 +112,8 @@ var ForecastService_ServiceDesc = grpc.ServiceDesc{
 	HandlerType: (*ForecastServiceServer)(nil),
 	Methods: []grpc.MethodDesc{
 		{
-			MethodName: "Predict",
-			Handler:    _ForecastService_Predict_Handler,
+			MethodName: "PredictCandles",
+			Handler:    _ForecastService_PredictCandles_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

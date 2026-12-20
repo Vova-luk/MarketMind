@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
-	"math"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -35,14 +34,14 @@ import (
 
 type forecastRPCServer struct {
 	aipb.UnimplementedForecastServiceServer
-	predict func(context.Context, *aipb.PredictRequest) (*aipb.PredictResponse, error)
+	predict func(context.Context, *aipb.PredictCandlesRequest) (*aipb.PredictCandlesResponse, error)
 }
 
-func (s forecastRPCServer) Predict(ctx context.Context, req *aipb.PredictRequest) (*aipb.PredictResponse, error) {
+func (s forecastRPCServer) PredictCandles(ctx context.Context, req *aipb.PredictCandlesRequest) (*aipb.PredictCandlesResponse, error) {
 	return s.predict(ctx, req)
 }
 
-func newTestPredictor(t *testing.T, predict func(context.Context, *aipb.PredictRequest) (*aipb.PredictResponse, error)) *ai.Client {
+func newTestPredictor(t *testing.T, predict func(context.Context, *aipb.PredictCandlesRequest) (*aipb.PredictCandlesResponse, error)) *ai.Client {
 	t.Helper()
 	listener := bufconn.Listen(1 << 20)
 	server := grpc.NewServer()
@@ -105,36 +104,38 @@ func TestSubscriptionForecastRoute(t *testing.T) {
 				for i := range candles {
 					candles[i] = &exchangedatapb.Candle{
 						OpenTimeMs: start.Add(time.Duration(i) * mode.step).UnixMilli(),
-						Close:      strconv.Itoa(i + 1),
+						Open:       strconv.Itoa(i + 1), High: strconv.Itoa(i + 2), Low: fmt.Sprintf("%d.5", i),
+						Close: strconv.Itoa(i + 1),
 					}
 				}
 				return &exchangedatapb.GetCandlesResponse{Candles: candles}, nil
 			})
-			predictor := newTestPredictor(t, func(ctx context.Context, payload *aipb.PredictRequest) (*aipb.PredictResponse, error) {
+			predictor := newTestPredictor(t, func(ctx context.Context, payload *aipb.PredictCandlesRequest) (*aipb.PredictCandlesResponse, error) {
 				aiCalls.Add(1)
 				if _, ok := ctx.Deadline(); !ok {
 					t.Error("AI request has no deadline")
 				}
 				if payload.GetInterval() != mode.aiInterval || int(payload.GetHorizonSteps()) != mode.steps ||
-					len(payload.GetPrices()) != 300 || payload.GetLastCandleTime().AsTime().UnixMilli() != asOfMS.Load() {
+					len(payload.GetCandles()) != 300 || payload.GetLastCandleTime().AsTime().UnixMilli() != asOfMS.Load() {
 					t.Errorf("unexpected prediction request %+v", payload)
 				}
-				for i, price := range payload.GetPrices() {
-					if price != float64(i+1) {
-						t.Errorf("price at %d = %v", i, price)
+				for i, candle := range payload.GetCandles() {
+					if candle.Open != float64(i+1) || candle.High != float64(i+2) || candle.Low != float64(i)+0.5 ||
+						candle.Close != float64(i+1) || candle.OpenTime.AsTime().UnixMilli() != asOfMS.Load()-int64(300-i)*mode.step.Milliseconds() {
+						t.Errorf("candle at %d = %v", i, candle)
 						break
 					}
 				}
-				points := make([]*aipb.ForecastPoint, mode.steps)
-				for i := range points {
-					points[i] = &aipb.ForecastPoint{
-						Timestamp: timestamppb.New(payload.GetLastCandleTime().AsTime().Add(time.Duration(i+1) * mode.step)),
-						P10:       290, P50: 303, P90: 320,
+				candles := make([]*aipb.Candle, mode.steps)
+				for i := range candles {
+					candles[i] = &aipb.Candle{
+						OpenTime: timestamppb.New(payload.GetLastCandleTime().AsTime().Add(time.Duration(i) * mode.step)),
+						Open:     300, High: 320, Low: 290, Close: 303,
 					}
 				}
-				return &aipb.PredictResponse{
+				return &aipb.PredictCandlesResponse{
 					Model: "amazon/chronos-3-mini", Interval: mode.aiInterval,
-					LastCandleTime: payload.GetLastCandleTime(), Points: points,
+					LastCandleTime: payload.GetLastCandleTime(), Candles: candles,
 				}, nil
 			})
 			service := marketservice.NewForecastService(reader, exchangedata.NewCandles(candleClient, time.Second), predictor, 2*time.Second)
@@ -151,16 +152,50 @@ func TestSubscriptionForecastRoute(t *testing.T) {
 				req.Header.Set("Content-Type", "application/json")
 				res := httptest.NewRecorder()
 				router.ServeHTTP(res, req)
-				var result marketservice.Forecast
+				type chartCandle struct {
+					OpenTimeMS int64  `json:"open_time_ms"`
+					Open       string `json:"open"`
+					High       string `json:"high"`
+					Low        string `json:"low"`
+					Close      string `json:"close"`
+				}
+				var result struct {
+					Horizon    string        `json:"horizon"`
+					Interval   string        `json:"interval"`
+					AsOf       time.Time     `json:"as_of"`
+					QuoteAsset string        `json:"quote_asset"`
+					Model      string        `json:"model"`
+					History    []chartCandle `json:"history"`
+					Forecast   []chartCandle `json:"forecast"`
+				}
 				if err := json.Unmarshal(res.Body.Bytes(), &result); err != nil || res.Code != http.StatusOK {
 					t.Fatalf("got %d %s, error %v", res.Code, res.Body, err)
 				}
 				asOf := time.UnixMilli(asOfMS.Load()).UTC()
 				if result.Horizon != mode.horizon || result.Interval != mode.interval || !result.AsOf.Equal(asOf) ||
-					result.ReferencePrice != 300 || result.PredictedPrice != 303 || math.Abs(result.PredictedChangePercent-1) > 1e-9 ||
-					result.Model != "amazon/chronos-3-mini" || result.QuoteAsset != "USDT" || len(result.Points) != mode.steps ||
-					!result.Points[len(result.Points)-1].Timestamp.Equal(asOf.Add(time.Duration(mode.steps)*mode.step)) {
+					result.Model != "amazon/chronos-3-mini" || result.QuoteAsset != "USDT" ||
+					len(result.History) != mode.steps || len(result.Forecast) != mode.steps {
 					t.Fatalf("invalid forecast response %+v", result)
+				}
+				for i, candle := range result.History {
+					index := 300 - mode.steps + i
+					expected := chartCandle{
+						OpenTimeMS: asOf.Add(time.Duration(i-mode.steps) * mode.step).UnixMilli(),
+						Open:       strconv.Itoa(index + 1), High: strconv.Itoa(index + 2),
+						Low: fmt.Sprintf("%d.5", index), Close: strconv.Itoa(index + 1),
+					}
+					if candle != expected {
+						t.Fatalf("history candle %d: %+v, want %+v", i, candle, expected)
+					}
+				}
+				for i, candle := range result.Forecast {
+					expected := chartCandle{
+						OpenTimeMS: asOf.Add(time.Duration(i) * mode.step).UnixMilli(),
+						Open:       "300", High: "320", Low: "290", Close: "303",
+					}
+					if candle != expected {
+						t.Fatalf("forecast candle %d: %+v, want %+v", i, candle, expected)
+					}
 				}
 			}
 			if candleCalls.Load() != 1 || aiCalls.Load() != 1 {
@@ -216,12 +251,13 @@ func TestSubscriptionForecastErrors(t *testing.T) {
 				candles := make([]*exchangedatapb.Candle, tc.history)
 				for i := range candles {
 					candles[i] = &exchangedatapb.Candle{
-						OpenTimeMs: start.Add(time.Duration(300-tc.history+i) * time.Hour).UnixMilli(), Close: "100",
+						OpenTimeMs: start.Add(time.Duration(300-tc.history+i) * time.Hour).UnixMilli(),
+						Open:       "99", High: "101", Low: "98", Close: "100",
 					}
 				}
 				return &exchangedatapb.GetCandlesResponse{Candles: candles}, nil
 			})
-			predictor := newTestPredictor(t, func(context.Context, *aipb.PredictRequest) (*aipb.PredictResponse, error) {
+			predictor := newTestPredictor(t, func(context.Context, *aipb.PredictCandlesRequest) (*aipb.PredictCandlesResponse, error) {
 				if tc.history < 128 {
 					t.Error("unexpected AI request")
 					return nil, status.Error(codes.Internal, "unexpected call")
@@ -229,7 +265,7 @@ func TestSubscriptionForecastErrors(t *testing.T) {
 				if tc.aiStatus != codes.OK {
 					return nil, status.Error(tc.aiStatus, "forecast failed")
 				}
-				return &aipb.PredictResponse{}, nil
+				return &aipb.PredictCandlesResponse{}, nil
 			})
 			service := marketservice.NewForecastService(reader, exchangedata.NewCandles(candleClient, time.Second), predictor, 2*time.Second)
 			handler := subscriptionhandlers.NewHandler(nil, nil, nil, service, logger)

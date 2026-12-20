@@ -39,8 +39,18 @@ func (c *Client) Predict(ctx context.Context, payload markets.ForecastRequest) (
 
 	ctx, cancel := context.WithTimeout(ctx, c.timeout)
 	defer cancel()
-	response, err := c.client.Predict(ctx, &aipb.PredictRequest{
-		Prices:         payload.Prices,
+	candles := make([]*aipb.Candle, 0, len(payload.Candles))
+	for _, candle := range payload.Candles {
+		candles = append(candles, &aipb.Candle{
+			OpenTime: timestamppb.New(candle.OpenTime),
+			Open:     candle.Open,
+			High:     candle.High,
+			Low:      candle.Low,
+			Close:    candle.Close,
+		})
+	}
+	response, err := c.client.PredictCandles(ctx, &aipb.PredictCandlesRequest{
+		Candles:        candles,
 		LastCandleTime: timestamppb.New(payload.LastCandleTime),
 		Interval:       interval,
 		HorizonSteps:   int32(payload.HorizonSteps),
@@ -66,17 +76,18 @@ func (c *Client) Predict(ctx context.Context, payload markets.ForecastRequest) (
 		Model:          response.GetModel(),
 		Interval:       payload.Interval,
 		LastCandleTime: response.GetLastCandleTime().AsTime(),
-		Points:         make([]markets.ForecastPoint, 0, len(response.GetPoints())),
+		Candles:        make([]markets.ForecastCandle, 0, len(response.GetCandles())),
 	}
-	for _, point := range response.GetPoints() {
-		if point.GetTimestamp().CheckValid() != nil {
+	for _, candle := range response.GetCandles() {
+		if candle.GetOpenTime().CheckValid() != nil {
 			return markets.ForecastPrediction{}, fmt.Errorf("%w: invalid forecast timestamp", markets.ErrForecastUnavailable)
 		}
-		result.Points = append(result.Points, markets.ForecastPoint{
-			Timestamp: point.GetTimestamp().AsTime(),
-			P10:       point.GetP10(),
-			P50:       point.GetP50(),
-			P90:       point.GetP90(),
+		result.Candles = append(result.Candles, markets.ForecastCandle{
+			OpenTime: candle.GetOpenTime().AsTime(),
+			Open:     candle.GetOpen(),
+			High:     candle.GetHigh(),
+			Low:      candle.GetLow(),
+			Close:    candle.GetClose(),
 		})
 	}
 	return result, nil

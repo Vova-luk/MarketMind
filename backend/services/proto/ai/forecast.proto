@@ -7,7 +7,7 @@ import "google/protobuf/timestamp.proto";
 option go_package = "marketmind/gen/go/ai;ai";
 
 service ForecastService {
-  rpc Predict(PredictRequest) returns (PredictResponse);
+  rpc PredictCandles(PredictCandlesRequest) returns (PredictCandlesResponse);
 }
 
 enum CandleInterval {
@@ -18,23 +18,24 @@ enum CandleInterval {
   CANDLE_INTERVAL_1_DAY = 4;
 }
 
-message PredictRequest {
-  repeated double prices = 1;
+message Candle {
+  google.protobuf.Timestamp open_time = 1;
+  double open = 2;
+  double high = 3;
+  double low = 4;
+  double close = 5;
+}
+
+message PredictCandlesRequest {
+  repeated Candle candles = 1;
   google.protobuf.Timestamp last_candle_time = 2;
   CandleInterval interval = 3;
   int32 horizon_steps = 4;
 }
 
-message ForecastPoint {
-  google.protobuf.Timestamp timestamp = 1;
-  double p10 = 2;
-  double p50 = 3;
-  double p90 = 4;
-}
-
-message PredictResponse {
+message PredictCandlesResponse {
   string model = 1;
   CandleInterval interval = 2;
   google.protobuf.Timestamp last_candle_time = 3;
-  repeated ForecastPoint points = 4;
+  repeated Candle candles = 4;
 }

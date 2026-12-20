@@ -4,6 +4,7 @@ import (
 	"time"
 
 	domainsubscriptions "marketmind/api/internal/domain/subscriptions"
+	marketservice "marketmind/api/internal/service/markets"
 	"marketmind/api/pkg/alerts"
 	"marketmind/utils/priceformat"
 )
@@ -32,6 +33,27 @@ type candleResponse struct {
 	High       string `json:"high"`
 	Low        string `json:"low"`
 	Close      string `json:"close"`
+}
+
+type forecastResponse struct {
+	Horizon    string           `json:"horizon"`
+	Interval   string           `json:"interval"`
+	AsOf       time.Time        `json:"as_of"`
+	QuoteAsset string           `json:"quote_asset"`
+	Model      string           `json:"model"`
+	History    []candleResponse `json:"history"`
+	Forecast   []candleResponse `json:"forecast"`
+}
+
+func toCandleResponses(items []marketservice.Candle) []candleResponse {
+	candles := make([]candleResponse, 0, len(items))
+	for _, item := range items {
+		candles = append(candles, candleResponse{
+			OpenTimeMS: item.OpenTime.UnixMilli(),
+			Open:       item.Open, High: item.High, Low: item.Low, Close: item.Close,
+		})
+	}
+	return candles
 }
 
 type popularCoinResponse struct {

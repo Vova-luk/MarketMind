@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"slices"
 	"strconv"
 	"sync"
 	"time"
@@ -29,36 +30,35 @@ const (
 )
 
 type ForecastRequest struct {
-	Prices         []float64
+	Candles        []ForecastCandle
 	LastCandleTime time.Time
 	Interval       string
 	HorizonSteps   int
 }
 
-type ForecastPoint struct {
-	Timestamp time.Time `json:"timestamp"`
-	P10       float64   `json:"p10"`
-	P50       float64   `json:"p50"`
-	P90       float64   `json:"p90"`
+type ForecastCandle struct {
+	OpenTime time.Time
+	Open     float64
+	High     float64
+	Low      float64
+	Close    float64
 }
 
 type ForecastPrediction struct {
 	Model          string
 	Interval       string
 	LastCandleTime time.Time
-	Points         []ForecastPoint
+	Candles        []ForecastCandle
 }
 
 type Forecast struct {
-	Horizon                string          `json:"horizon"`
-	Interval               string          `json:"interval"`
-	AsOf                   time.Time       `json:"as_of"`
-	ReferencePrice         float64         `json:"reference_price"`
-	PredictedPrice         float64         `json:"predicted_price"`
-	PredictedChangePercent float64         `json:"predicted_change_percent"`
-	QuoteAsset             string          `json:"quote_asset"`
-	Model                  string          `json:"model"`
-	Points                 []ForecastPoint `json:"points"`
+	Horizon    string
+	Interval   string
+	AsOf       time.Time
+	QuoteAsset string
+	Model      string
+	History    []Candle
+	Predicted  []Candle
 }
 
 type ForecastPredictor interface {
@@ -158,12 +158,12 @@ func (s *ForecastService) calculate(ctx context.Context, market subscriptions.Ma
 		return Forecast{}, fmt.Errorf("%w: %w", ErrCandlesUnavailable, err)
 	}
 
-	prices, err := forecastPrices(page.Candles, asOf, step)
+	history, inputs, err := forecastHistory(page.Candles, asOf, step)
 	if err != nil {
 		return Forecast{}, err
 	}
 	prediction, err := s.predictor.Predict(ctx, ForecastRequest{
-		Prices:         prices,
+		Candles:        inputs,
 		LastCandleTime: asOf,
 		Interval:       interval.String(),
 		HorizonSteps:   steps,
@@ -172,37 +172,35 @@ func (s *ForecastService) calculate(ctx context.Context, market subscriptions.Ma
 		return Forecast{}, err
 	}
 	if prediction.Model == "" || prediction.Interval != interval.String() ||
-		!prediction.LastCandleTime.Equal(asOf) || len(prediction.Points) != steps {
+		!prediction.LastCandleTime.Equal(asOf) || len(prediction.Candles) != steps {
 		return Forecast{}, fmt.Errorf("%w: unexpected forecast response", ErrForecastUnavailable)
 	}
-	for i, point := range prediction.Points {
-		expectedTime := asOf.Add(time.Duration(i+1) * step)
-		if !point.Timestamp.Equal(expectedTime) || !finite(point.P10) || !finite(point.P50) || !finite(point.P90) ||
-			point.P10 > point.P50 || point.P50 > point.P90 {
-			return Forecast{}, fmt.Errorf("%w: invalid forecast point", ErrForecastUnavailable)
+	predicted := make([]Candle, 0, steps)
+	for i, candle := range prediction.Candles {
+		expectedTime := asOf.Add(time.Duration(i) * step)
+		if !candle.OpenTime.Equal(expectedTime) || !validOHLC(candle) {
+			return Forecast{}, fmt.Errorf("%w: invalid forecast candle", ErrForecastUnavailable)
 		}
-		prediction.Points[i].Timestamp = point.Timestamp.UTC()
-	}
-	referencePrice := prices[len(prices)-1]
-	predictedPrice := prediction.Points[len(prediction.Points)-1].P50
-	change := (predictedPrice/referencePrice - 1) * 100
-	if !finite(change) {
-		return Forecast{}, fmt.Errorf("%w: invalid predicted price change", ErrForecastUnavailable)
+		predicted = append(predicted, Candle{
+			OpenTime: candle.OpenTime.UTC(),
+			Open:     strconv.FormatFloat(candle.Open, 'f', -1, 64),
+			High:     strconv.FormatFloat(candle.High, 'f', -1, 64),
+			Low:      strconv.FormatFloat(candle.Low, 'f', -1, 64),
+			Close:    strconv.FormatFloat(candle.Close, 'f', -1, 64),
+		})
 	}
 	return Forecast{
-		Horizon:                horizon,
-		Interval:               interval.String(),
-		AsOf:                   asOf,
-		ReferencePrice:         referencePrice,
-		PredictedPrice:         predictedPrice,
-		PredictedChangePercent: change,
-		QuoteAsset:             market.QuoteAsset,
-		Model:                  prediction.Model,
-		Points:                 prediction.Points,
+		Horizon:    horizon,
+		Interval:   interval.String(),
+		AsOf:       asOf,
+		QuoteAsset: market.QuoteAsset,
+		Model:      prediction.Model,
+		History:    slices.Clone(history[len(history)-steps:]),
+		Predicted:  predicted,
 	}, nil
 }
 
-func forecastPrices(candles []Candle, asOf time.Time, step time.Duration) ([]float64, error) {
+func forecastHistory(candles []Candle, asOf time.Time, step time.Duration) ([]Candle, []ForecastCandle, error) {
 	start := len(candles)
 	expected := asOf.Add(-step)
 	first := max(0, len(candles)-forecastHistoryCount)
@@ -211,17 +209,38 @@ func forecastPrices(candles []Candle, asOf time.Time, step time.Duration) ([]flo
 		expected = expected.Add(-step)
 	}
 	if len(candles)-start < minForecastHistory {
-		return nil, ErrInsufficientForecastHistory
+		return nil, nil, ErrInsufficientForecastHistory
 	}
-	prices := make([]float64, 0, len(candles)-start)
-	for _, candle := range candles[start:] {
-		price, err := strconv.ParseFloat(candle.Close, 64)
-		if err != nil || !finite(price) || price <= 0 {
-			return nil, fmt.Errorf("%w: invalid closing price", ErrCandlesUnavailable)
+	history := candles[start:]
+	inputs := make([]ForecastCandle, 0, len(history))
+	for _, candle := range history {
+		var prices [4]float64
+		for i, price := range []string{candle.Open, candle.High, candle.Low, candle.Close} {
+			parsed, err := strconv.ParseFloat(price, 64)
+			if err != nil {
+				return nil, nil, fmt.Errorf("%w: invalid candle price", ErrCandlesUnavailable)
+			}
+			prices[i] = parsed
 		}
-		prices = append(prices, price)
+		values := ForecastCandle{
+			OpenTime: candle.OpenTime,
+			Open:     prices[0], High: prices[1], Low: prices[2], Close: prices[3],
+		}
+		if !validOHLC(values) {
+			return nil, nil, fmt.Errorf("%w: invalid OHLC candle", ErrCandlesUnavailable)
+		}
+		inputs = append(inputs, values)
 	}
-	return prices, nil
+	return history, inputs, nil
+}
+
+func validOHLC(candle ForecastCandle) bool {
+	for _, value := range []float64{candle.Open, candle.High, candle.Low, candle.Close} {
+		if !finite(value) || value <= 0 {
+			return false
+		}
+	}
+	return candle.Low <= min(candle.Open, candle.Close) && candle.High >= max(candle.Open, candle.Close)
 }
 
 func finite(value float64) bool {

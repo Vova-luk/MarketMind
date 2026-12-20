@@ -15,7 +15,7 @@ info:
     Единица отслеживания — spot-рынок (биржа + base_asset + quote_asset).
     Поддерживаются валюты котировки доступных биржевых пар, не только USDT.
     Цена означает количество quote_asset за одну единицу base_asset; конвертации нет.
-    Идентификаторы BIGINT и десятичные значения — строки. Приближённые значения AI-прогноза передаются числами.
+    Идентификаторы BIGINT и десятичные значения — строки.
     Для подписки UI собирает подпись из base_asset и quote_asset.
     Код quote_asset передаётся отдельно: символ валюты и формат числа выбирает UI.
     Базовая монета, валюта котировки и внешний ID сохранённого рынка неизменны;
@@ -421,17 +421,20 @@ paths:
         Рынок определяется по подписке текущего пользователя. Чужая или отсутствующая
         подписка возвращает 404 SUBSCRIPTION_NOT_FOUND. Для отключённой биржи возвращается
         404 EXCHANGE_NOT_FOUND.
-        API использует до 300 последних закрытых свечей. Горизонт 1d использует
-        часовые свечи и возвращает 24 точки, 7d — четырёхчасовые свечи и 42 точки,
-        30d — дневные свечи и 30 точек. Требуется минимум 128 последовательных свечей
+        API использует до 300 последних закрытых OHLC-свечей. Горизонт 1d использует
+        часовые свечи и возвращает 24 исторические и 24 прогнозные свечи,
+        7d — четырёхчасовые свечи по 42 в каждом массиве,
+        30d — дневные свечи по 30 в каждом массиве. Требуется минимум 128 последовательных свечей
         вплоть до последней закрытой свечи. Все временные границы определяются в UTC.
-        Прогноз строится от времени закрытия последней исходной свечи (as_of).
-        API вызывает ForecastService/Predict сервиса AI через gRPC.
+        История и прогноз разделены на массивы history и forecast, используют одинаковый
+        интервал и отсортированы от старых свечей к новым. Первая прогнозная свеча
+        открывается в as_of — момент закрытия последней исторической свечи.
+        API вызывает ForecastService/PredictCandles сервиса AI через gRPC.
         Внутренний контракт находится в ../proto/ai/forecast.proto.
         Повторные запросы на тот же рынок и горизонт могут использовать кэш до
         закрытия следующей свечи выбранного интервала.
-        P50 — прогнозная медиана, P10 и P90 — границы центрального 80%-го
-        прогнозного диапазона модели для отдельной точки.
+        OHLC-значения прогнозных свечей рассчитаны по медианным прогнозам четырёх
+        ценовых рядов модели с соблюдением границ свечи.
       requestBody:
         required: true
         content:
@@ -440,7 +443,7 @@ paths:
             example: {horizon: 7d}
       responses:
         '200':
-          description: Прогноз цены в валюте котировки рынка.
+          description: Исторические и прогнозные OHLC-свечи в валюте котировки рынка.
           content:
             application/json:
               schema: {$ref: '#/components/schemas/Forecast'}
@@ -1047,48 +1050,30 @@ components:
         horizon: {type: string, enum: [1d, 7d, 30d]}
     Forecast:
       type: object
-      required: [horizon, interval, as_of, reference_price, predicted_price, predicted_change_percent, quote_asset, model, points]
+      required: [horizon, interval, as_of, quote_asset, model, history, forecast]
       properties:
         horizon: {type: string, enum: [1d, 7d, 30d]}
         interval: {type: string, enum: [1h, 4h, 1d]}
         as_of:
           type: string
           format: date-time
-          description: Время закрытия последней исходной свечи в UTC.
-        reference_price:
-          type: number
-          format: double
-          exclusiveMinimum: 0
-          description: Цена закрытия последней исходной свечи.
-        predicted_price:
-          type: number
-          format: double
-          description: Медианный прогноз цены на конец горизонта.
-        predicted_change_percent:
-          type: number
-          format: double
-          description: Изменение predicted_price относительно reference_price в процентах.
+          description: Граница между историческими и прогнозными свечами в UTC.
         quote_asset: {$ref: '#/components/schemas/AssetCode'}
         model:
           type: string
           examples: [amazon/chronos-3-mini]
-        points:
+        history:
           type: array
           minItems: 24
           maxItems: 42
-          description: Прогнозные точки в хронологическом порядке с шагом interval.
-          items: {$ref: '#/components/schemas/ForecastPoint'}
-    ForecastPoint:
-      type: object
-      required: [timestamp, p10, p50, p90]
-      properties:
-        timestamp:
-          type: string
-          format: date-time
-          description: Время закрытия прогнозной свечи в UTC.
-        p10: {type: number, format: double}
-        p50: {type: number, format: double}
-        p90: {type: number, format: double}
+          description: Последние закрытые свечи за период horizon.
+          items: {$ref: '#/components/schemas/Candle'}
+        forecast:
+          type: array
+          minItems: 24
+          maxItems: 42
+          description: Прогнозные OHLC-свечи. open_time_ms первой свечи соответствует as_of.
+          items: {$ref: '#/components/schemas/Candle'}
     Subscription:
       type: object
       required:

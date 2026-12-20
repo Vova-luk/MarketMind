@@ -67,6 +67,10 @@ func (h *Handler) Forecast(w http.ResponseWriter, r *http.Request) {
 		h.logger.ErrorContext(ctx, "get subscription forecast", "error", err)
 		httpresponse.WriteError(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Could not get market forecast")
 	default:
-		httpresponse.WriteJSON(w, http.StatusOK, result)
+		httpresponse.WriteJSON(w, http.StatusOK, forecastResponse{
+			Horizon: result.Horizon, Interval: result.Interval, AsOf: result.AsOf,
+			QuoteAsset: result.QuoteAsset, Model: result.Model,
+			History: toCandleResponses(result.History), Forecast: toCandleResponses(result.Predicted),
+		})
 	}
 }

@@ -25,7 +25,7 @@ _sym_db = _symbol_database.Default()
 from google.protobuf import timestamp_pb2 as google_dot_protobuf_dot_timestamp__pb2
 
 
-DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n\x0e\x66orecast.proto\x12\x10marketmind.ai.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\xa1\x01\n\x0ePredictRequest\x12\x0e\n\x06prices\x18\x01 \x03(\x01\x12\x34\n\x10last_candle_time\x18\x02 \x01(\x0b\x32\x1a.google.protobuf.Timestamp\x12\x32\n\x08interval\x18\x03 \x01(\x0e\x32 .marketmind.ai.v1.CandleInterval\x12\x15\n\rhorizon_steps\x18\x04 \x01(\x05\"e\n\rForecastPoint\x12-\n\ttimestamp\x18\x01 \x01(\x0b\x32\x1a.google.protobuf.Timestamp\x12\x0b\n\x03p10\x18\x02 \x01(\x01\x12\x0b\n\x03p50\x18\x03 \x01(\x01\x12\x0b\n\x03p90\x18\x04 \x01(\x01\"\xbb\x01\n\x0fPredictResponse\x12\r\n\x05model\x18\x01 \x01(\t\x12\x32\n\x08interval\x18\x02 \x01(\x0e\x32 .marketmind.ai.v1.CandleInterval\x12\x34\n\x10last_candle_time\x18\x03 \x01(\x0b\x32\x1a.google.protobuf.Timestamp\x12/\n\x06points\x18\x04 \x03(\x0b\x32\x1f.marketmind.ai.v1.ForecastPoint*\xa4\x01\n\x0e\x43\x61ndleInterval\x12\x1f\n\x1b\x43\x41NDLE_INTERVAL_UNSPECIFIED\x10\x00\x12\x1d\n\x19\x43\x41NDLE_INTERVAL_5_MINUTES\x10\x01\x12\x1a\n\x16\x43\x41NDLE_INTERVAL_1_HOUR\x10\x02\x12\x1b\n\x17\x43\x41NDLE_INTERVAL_4_HOURS\x10\x03\x12\x19\n\x15\x43\x41NDLE_INTERVAL_1_DAY\x10\x04\x32\x61\n\x0f\x46orecastService\x12N\n\x07Predict\x12 .marketmind.ai.v1.PredictRequest\x1a!.marketmind.ai.v1.PredictResponseB\x19Z\x17marketmind/gen/go/ai;aib\x06proto3')
+DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n\x0e\x66orecast.proto\x12\x10marketmind.ai.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"o\n\x06\x43\x61ndle\x12-\n\topen_time\x18\x01 \x01(\x0b\x32\x1a.google.protobuf.Timestamp\x12\x0c\n\x04open\x18\x02 \x01(\x01\x12\x0c\n\x04high\x18\x03 \x01(\x01\x12\x0b\n\x03low\x18\x04 \x01(\x01\x12\r\n\x05\x63lose\x18\x05 \x01(\x01\"\xc3\x01\n\x15PredictCandlesRequest\x12)\n\x07\x63\x61ndles\x18\x01 \x03(\x0b\x32\x18.marketmind.ai.v1.Candle\x12\x34\n\x10last_candle_time\x18\x02 \x01(\x0b\x32\x1a.google.protobuf.Timestamp\x12\x32\n\x08interval\x18\x03 \x01(\x0e\x32 .marketmind.ai.v1.CandleInterval\x12\x15\n\rhorizon_steps\x18\x04 \x01(\x05\"\xbc\x01\n\x16PredictCandlesResponse\x12\r\n\x05model\x18\x01 \x01(\t\x12\x32\n\x08interval\x18\x02 \x01(\x0e\x32 .marketmind.ai.v1.CandleInterval\x12\x34\n\x10last_candle_time\x18\x03 \x01(\x0b\x32\x1a.google.protobuf.Timestamp\x12)\n\x07\x63\x61ndles\x18\x04 \x03(\x0b\x32\x18.marketmind.ai.v1.Candle*\xa4\x01\n\x0e\x43\x61ndleInterval\x12\x1f\n\x1b\x43\x41NDLE_INTERVAL_UNSPECIFIED\x10\x00\x12\x1d\n\x19\x43\x41NDLE_INTERVAL_5_MINUTES\x10\x01\x12\x1a\n\x16\x43\x41NDLE_INTERVAL_1_HOUR\x10\x02\x12\x1b\n\x17\x43\x41NDLE_INTERVAL_4_HOURS\x10\x03\x12\x19\n\x15\x43\x41NDLE_INTERVAL_1_DAY\x10\x04\x32v\n\x0f\x46orecastService\x12\x63\n\x0ePredictCandles\x12\'.marketmind.ai.v1.PredictCandlesRequest\x1a(.marketmind.ai.v1.PredictCandlesResponseB\x19Z\x17marketmind/gen/go/ai;aib\x06proto3')
 
 _globals = globals()
 _builder.BuildMessageAndEnumDescriptors(DESCRIPTOR, _globals)
@@ -33,14 +33,14 @@ _builder.BuildTopDescriptorsAndMessages(DESCRIPTOR, 'forecast_pb2', _globals)
 if not _descriptor._USE_C_DESCRIPTORS:
   _globals['DESCRIPTOR']._loaded_options = None
   _globals['DESCRIPTOR']._serialized_options = b'Z\027marketmind/gen/go/ai;ai'
-  _globals['_CANDLEINTERVAL']._serialized_start=527
-  _globals['_CANDLEINTERVAL']._serialized_end=691
-  _globals['_PREDICTREQUEST']._serialized_start=70
-  _globals['_PREDICTREQUEST']._serialized_end=231
-  _globals['_FORECASTPOINT']._serialized_start=233
-  _globals['_FORECASTPOINT']._serialized_end=334
-  _globals['_PREDICTRESPONSE']._serialized_start=337
-  _globals['_PREDICTRESPONSE']._serialized_end=524
-  _globals['_FORECASTSERVICE']._serialized_start=693
-  _globals['_FORECASTSERVICE']._serialized_end=790
+  _globals['_CANDLEINTERVAL']._serialized_start=572
+  _globals['_CANDLEINTERVAL']._serialized_end=736
+  _globals['_CANDLE']._serialized_start=69
+  _globals['_CANDLE']._serialized_end=180
+  _globals['_PREDICTCANDLESREQUEST']._serialized_start=183
+  _globals['_PREDICTCANDLESREQUEST']._serialized_end=378
+  _globals['_PREDICTCANDLESRESPONSE']._serialized_start=381
+  _globals['_PREDICTCANDLESRESPONSE']._serialized_end=569
+  _globals['_FORECASTSERVICE']._serialized_start=738
+  _globals['_FORECASTSERVICE']._serialized_end=856
 # @@protoc_insertion_point(module_scope)
