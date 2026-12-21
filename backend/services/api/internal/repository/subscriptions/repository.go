@@ -54,10 +54,10 @@ func (r *Repository) Get(ctx context.Context, telegramUserID, subscriptionID int
 func (r *Repository) GetMarketReference(ctx context.Context, telegramUserID, subscriptionID int64) (domainsubscriptions.MarketReference, error) {
 	var market domainsubscriptions.MarketReference
 	err := r.pool.QueryRow(ctx, `
-		SELECT e.name, e.is_active, m.external_id
+		SELECT e.name, e.is_active, m.external_id, m.quote_asset
 		`+subscriptionJoins+`
 		WHERE u.telegram_user_id = $1 AND s.id = $2
-	`, telegramUserID, subscriptionID).Scan(&market.Exchange.Name, &market.Exchange.Active, &market.ExternalID)
+	`, telegramUserID, subscriptionID).Scan(&market.Exchange.Name, &market.Exchange.Active, &market.ExternalID, &market.QuoteAsset)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return domainsubscriptions.MarketReference{}, domainsubscriptions.ErrNotFound
 	}

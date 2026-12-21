@@ -28,6 +28,8 @@ func (c *BinanceClient) ListCandlesBefore(ctx context.Context, symbol string, in
 		nativeInterval = "1h"
 	case domain.FourHours:
 		nativeInterval = "4h"
+	case domain.OneDay:
+		nativeInterval = "1d"
 	default:
 		return nil, fmt.Errorf("unsupported Binance candle interval: %v", interval)
 	}

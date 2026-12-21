@@ -33,6 +33,7 @@ func NewRouter(logger *slog.Logger, botToken string, userHandler *users.Handler,
 			registered.Post("/subscriptions", subscriptionHandler.Add)
 			registered.Get("/subscriptions/{subscription_id}", subscriptionHandler.Get)
 			registered.Get("/subscriptions/{subscription_id}/candles", subscriptionHandler.Candles)
+			registered.Post("/subscriptions/{subscription_id}/forecast", subscriptionHandler.Forecast)
 			registered.Delete("/subscriptions/{subscription_id}", subscriptionHandler.Delete)
 			registered.Get("/subscriptions/{subscription_id}/alerts", alertHandler.List)
 			registered.Post("/subscriptions/{subscription_id}/alerts", alertHandler.Create)

@@ -45,6 +45,7 @@ services:
       MARKETMIND_GRPC__HOST: 0.0.0.0
       MARKETMIND_GRPC__PORT: "50051"
       MARKETMIND_EXCHANGE_DATA__ADDRESS: exchange-data:9090
+      MARKETMIND_AI__ADDRESS: ai:50052
       MARKETMIND_DATABASE__HOST: postgres
       MARKETMIND_DATABASE__PORT: "5432"
       MARKETMIND_DATABASE__USER: ${MARKETMIND_DATABASE__USER:-marketmind}
@@ -147,8 +148,10 @@ services:
     logging: *logging
     environment:
       AI_MODEL_ID: ${AI_MODEL_ID:-amazon/chronos-3-mini}
+      AI_GRPC_ADDRESS: 0.0.0.0:50052
     expose:
       - "8000"
+      - "50052"
     volumes:
       - ai_model_cache:/model-cache
     healthcheck:

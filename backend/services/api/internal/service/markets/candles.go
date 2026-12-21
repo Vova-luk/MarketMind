@@ -21,6 +21,7 @@ const (
 	FiveMinutes CandleInterval = CandleInterval(5 * time.Minute)
 	OneHour     CandleInterval = CandleInterval(time.Hour)
 	FourHours   CandleInterval = CandleInterval(4 * time.Hour)
+	OneDay      CandleInterval = CandleInterval(24 * time.Hour)
 )
 
 func (i CandleInterval) String() string {
@@ -31,6 +32,8 @@ func (i CandleInterval) String() string {
 		return "1h"
 	case FourHours:
 		return "4h"
+	case OneDay:
+		return "1d"
 	default:
 		return time.Duration(i).String()
 	}

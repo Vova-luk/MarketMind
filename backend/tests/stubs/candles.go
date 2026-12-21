@@ -20,18 +20,18 @@ var candleVenues = map[string]candleVenue{
 	"binance": {
 		path: "/api/v3/klines", symbolParam: "symbol", intervalParam: "interval", cursorParam: "endTime",
 		inclusiveCursor: true,
-		intervals:       map[string]time.Duration{"5m": 5 * time.Minute, "1h": time.Hour, "4h": 4 * time.Hour},
+		intervals:       map[string]time.Duration{"5m": 5 * time.Minute, "1h": time.Hour, "4h": 4 * time.Hour, "1d": 24 * time.Hour},
 		prices:          [4]string{"65000.125", "65100.25", "64900.5", "65050.75"},
 	},
 	"bybit": {
 		path: "/v5/market/kline", symbolParam: "symbol", intervalParam: "interval", cursorParam: "end",
 		inclusiveCursor: true,
-		intervals:       map[string]time.Duration{"5": 5 * time.Minute, "60": time.Hour, "240": 4 * time.Hour},
+		intervals:       map[string]time.Duration{"5": 5 * time.Minute, "60": time.Hour, "240": 4 * time.Hour, "D": 24 * time.Hour},
 		prices:          [4]string{"66000.125", "66100.25", "65900.5", "66050.75"},
 	},
 	"okx": {
 		path: "/api/v5/market/history-candles", symbolParam: "instId", intervalParam: "bar", cursorParam: "after",
-		intervals: map[string]time.Duration{"5m": 5 * time.Minute, "1H": time.Hour, "4H": 4 * time.Hour},
+		intervals: map[string]time.Duration{"5m": 5 * time.Minute, "1H": time.Hour, "4H": 4 * time.Hour, "1Dutc": 24 * time.Hour},
 		prices:    [4]string{"67000.125", "67100.25", "66900.5", "67050.75"},
 	},
 }

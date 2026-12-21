@@ -27,6 +27,8 @@ func (c *OKXClient) ListCandlesBefore(ctx context.Context, symbol string, interv
 		nativeInterval = "1H"
 	case domain.FourHours:
 		nativeInterval = "4H"
+	case domain.OneDay:
+		nativeInterval = "1Dutc"
 	default:
 		return nil, fmt.Errorf("unsupported OKX candle interval: %v", interval)
 	}

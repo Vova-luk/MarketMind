@@ -3,3 +3,5 @@ fastapi==0.115.12
 uvicorn==0.34.3
 numpy>=2,<3
 pydantic>=2.7,<3
+grpcio==1.78.0
+protobuf>=6.31.1,<7

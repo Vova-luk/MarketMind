@@ -26,15 +26,20 @@ type SubscriptionCandlesReader interface {
 	Get(ctx context.Context, telegramUserID, subscriptionID int64, window marketservice.CandleWindow) (marketservice.CandlePage, error)
 }
 
+type SubscriptionForecastReader interface {
+	Get(ctx context.Context, telegramUserID, subscriptionID int64, horizon string) (marketservice.Forecast, error)
+}
+
 type Handler struct {
 	repository domainsubscriptions.Repository
 	service    subscriptionService
 	candles    SubscriptionCandlesReader
+	forecasts  SubscriptionForecastReader
 	logger     *slog.Logger
 }
 
-func NewHandler(repository domainsubscriptions.Repository, service subscriptionService, candles SubscriptionCandlesReader, logger *slog.Logger) *Handler {
-	return &Handler{repository: repository, service: service, candles: candles, logger: logger}
+func NewHandler(repository domainsubscriptions.Repository, service subscriptionService, candles SubscriptionCandlesReader, forecasts SubscriptionForecastReader, logger *slog.Logger) *Handler {
+	return &Handler{repository: repository, service: service, candles: candles, forecasts: forecasts, logger: logger}
 }
 
 func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
@@ -119,16 +124,6 @@ func (h *Handler) Candles(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	candles := make([]candleResponse, 0, len(page.Candles))
-	for _, item := range page.Candles {
-		candles = append(candles, candleResponse{
-			OpenTimeMS: item.OpenTime.UnixMilli(),
-			Open:       item.Open,
-			High:       item.High,
-			Low:        item.Low,
-			Close:      item.Close,
-		})
-	}
 	httpresponse.WriteJSON(w, http.StatusOK, struct {
 		StartMS  int64            `json:"start_ms"`
 		WindowMS int64            `json:"window_ms"`
@@ -139,7 +134,7 @@ func (h *Handler) Candles(w http.ResponseWriter, r *http.Request) {
 		StartMS:  window.Start.UnixMilli(),
 		WindowMS: window.Duration().Milliseconds(),
 		Interval: window.Interval.String(),
-		Candles:  candles,
+		Candles:  toCandleResponses(page.Candles),
 		HasOlder: page.HasOlder,
 	})
 }

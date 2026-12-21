@@ -125,7 +125,7 @@ func TestSubscriptionDetailRoute(t *testing.T) {
 		},
 	}
 	router := NewRouter(logger, botToken, userhandlers.NewHandler(registerUserStub(nil), logger), nil,
-		subscriptionhandlers.NewHandler(reader, nil, nil, logger), alerthandlers.NewHandler(nil, reader, logger), nil)
+		subscriptionhandlers.NewHandler(reader, nil, nil, nil, logger), alerthandlers.NewHandler(nil, reader, logger), nil)
 
 	for _, tc := range []struct {
 		path   string
@@ -189,7 +189,7 @@ func TestListPagination(t *testing.T) {
 			},
 		}
 		router := NewRouter(logger, botToken, userhandlers.NewHandler(registerUserStub(nil), logger), nil,
-			subscriptionhandlers.NewHandler(reader, nil, nil, logger), alerthandlers.NewHandler(nil, reader, logger), nil)
+			subscriptionhandlers.NewHandler(reader, nil, nil, nil, logger), alerthandlers.NewHandler(nil, reader, logger), nil)
 		for _, path := range []string{"/api/v1/subscriptions", "/api/v1/subscriptions/18/alerts"} {
 			req := httptest.NewRequest(http.MethodGet, path+tc.query, nil)
 			req.Header.Set("Authorization", signedTelegramHeader(botToken, 123))

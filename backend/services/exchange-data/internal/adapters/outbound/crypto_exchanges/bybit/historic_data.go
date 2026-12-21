@@ -23,6 +23,8 @@ func (c *BybitClient) ListCandlesBefore(ctx context.Context, symbol string, inte
 	switch interval {
 	case domain.FiveMinutes, domain.OneHour, domain.FourHours:
 		nativeInterval = strconv.FormatInt(int64(time.Duration(interval)/time.Minute), 10)
+	case domain.OneDay:
+		nativeInterval = "D"
 	default:
 		return nil, fmt.Errorf("unsupported Bybit candle interval: %v", interval)
 	}

@@ -34,21 +34,22 @@ func TestCandlesThroughGRPC(t *testing.T) {
 		{exchangedata.CandleInterval_CANDLE_INTERVAL_5_MINUTES, 5 * time.Minute, 288},
 		{exchangedata.CandleInterval_CANDLE_INTERVAL_1_HOUR, time.Hour, 168},
 		{exchangedata.CandleInterval_CANDLE_INTERVAL_4_HOURS, 4 * time.Hour, 180},
+		{exchangedata.CandleInterval_CANDLE_INTERVAL_1_DAY, 24 * time.Hour, 300},
 	} {
 		step := mode.step.Milliseconds()
 		from := to - int64(mode.count)*step
 		last := to - step
 		for _, exchange := range []struct {
 			name, symbol string
-			intervals    [3]string
+			intervals    [4]string
 			query        string
 			cursorOffset int64
 		}{
-			{"Binance", "BTCUSDT", [3]string{"5m", "1h", "4h"},
+			{"Binance", "BTCUSDT", [4]string{"5m", "1h", "4h", "1d"},
 				"/api/v3/klines?endTime=%d&interval=%s&limit=%d&symbol=%s", -1},
-			{"Bybit", "BTCUSDT", [3]string{"5", "60", "240"},
+			{"Bybit", "BTCUSDT", [4]string{"5", "60", "240", "D"},
 				"/v5/market/kline?category=spot&end=%d&interval=%s&limit=%d&symbol=%s", -1},
-			{"OKX", "BTC-USDT", [3]string{"5m", "1H", "4H"},
+			{"OKX", "BTC-USDT", [4]string{"5m", "1H", "4H", "1Dutc"},
 				"/api/v5/market/history-candles?after=%[1]d&bar=%[2]s&instId=%[4]s&limit=%[3]d", 0},
 		} {
 			window := fmt.Sprintf(exchange.query, to+exchange.cursorOffset, exchange.intervals[i], mode.count, exchange.symbol)
