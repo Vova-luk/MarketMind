@@ -96,6 +96,8 @@ function ForecastAction({
   expiresAt,
   locked,
   busy,
+  disabled,
+  hasForecast,
   onCreate,
 }) {
   if (locked) {
@@ -107,7 +109,7 @@ function ForecastAction({
   return (
     <button
       type="button"
-      disabled={busy}
+      disabled={disabled || busy}
       onClick={onCreate}
       className="mt-3 flex min-h-12 w-full
                  items-center justify-center gap-2
@@ -126,7 +128,7 @@ function ForecastAction({
 
       {busy
         ? 'Создаём прогноз…'
-        : expiresAt
+        : hasForecast
           ? 'Создать новый прогноз'
           : 'Создать'}
     </button>
@@ -351,18 +353,19 @@ export default function CoinAnalytics({
 
   const locked = useCooldown(expiresAt);
 
-  // Создание нового пула
-
-  const starting = useCooldown(start?.until);
-
-  // Состояние запроса выбранного периода
+  // Состояние запросов монеты и выбранного периода
 
   const attempt = attempts[period.value];
 
-  const pending = useCooldown(attempt?.until);
+  const pending = useCooldown(Math.max(
+    start?.until ?? 0,
+    ...Object.values(attempts).map(item => item.until ?? 0)
+  ));
 
-  const loading =
-    (locked && !attempt) || pending;
+  const loading = pending && (
+    (start?.value === period.value && start.until > Date.now()) ||
+    attempt?.until > Date.now()
+  );
 
   // Ошибка выбранного периода
 
@@ -387,39 +390,6 @@ export default function CoinAnalytics({
   }, [key, quoteAsset]);
 
 
-  // Автоматическая загрузка прогноза
-  // при переключении периода
-
-  useEffect(() => {
-    // Если пул неактивен или запрос уже был,
-    // повторное обращение к API не выполняется
-
-    if (!locked || attempt) return;
-
-    createForecast(
-      key,
-      quoteAsset,
-      period,
-
-      () =>
-        getSubscriptionForecastApi(
-          subscriptionId,
-          period.value
-        ),
-
-      expiresAt
-    );
-  }, [
-    locked,
-    attempt,
-    key,
-    quoteAsset,
-    period,
-    subscriptionId,
-    expiresAt,
-  ]);
-
-
   // Переключение периода прогноза
 
   function selectPeriod(value) {
@@ -440,10 +410,10 @@ export default function CoinAnalytics({
   }
 
 
-  // Создание нового пула прогнозов
+  // Создание прогноза выбранного периода
 
   function submit() {
-    if (starting || locked) return;
+    if (pending || locked) return;
 
     triggerHaptic('light');
 
@@ -472,44 +442,14 @@ export default function CoinAnalytics({
         </p>
       )}
 
-      {loading && !starting && (
-        <p
-          role="status"
-          className="mt-3 text-center
-                     text-sm text-gray-500"
-        >
-          Загружаем прогноз на {period.label}…
-        </p>
-      )}
-
-      {!entry && pool.first && !locked && !starting ? (
-        <div
-          className="mt-3 text-center
-                     text-sm text-gray-500"
-        >
-          {!pending && (
-            <p>
-              Для этого периода нет сохранённого прогноза
-            </p>
-          )}
-
-          <button
-            type="button"
-            className="mt-2 text-blue-600"
-            onClick={() => selectPeriod(pool.first)}
-          >
-            Открыть прогноз на{' '}
-            {entries[pool.first]?.period.label}
-          </button>
-        </div>
-      ) : (
-        <ForecastAction
-          expiresAt={expiresAt}
-          locked={locked}
-          busy={starting}
-          onCreate={submit}
-        />
-      )}
+      <ForecastAction
+        expiresAt={expiresAt}
+        locked={locked}
+        busy={loading}
+        disabled={pending}
+        hasForecast={Boolean(entry)}
+        onCreate={submit}
+      />
     </>
   );
 
@@ -563,22 +503,13 @@ export default function CoinAnalytics({
       ) : (
         <div className="mt-4">
           {action}
-
-          {!expiresAt && !starting && (
-            <p
-              className="mt-2 text-center
-                         text-xs text-gray-500"
-            >
-              Другие периоды загрузятся при переключении
-            </p>
-          )}
         </div>
       )}
 
 
       {/* Ошибка запроса */}
 
-      {error && !starting && (
+      {error && !loading && (
         <p
           role="alert"
           className="mt-3 text-sm text-red-600"

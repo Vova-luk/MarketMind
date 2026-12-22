@@ -5,6 +5,7 @@ import {
 } from './forecast.js';
 
 export const FORECAST_TTL = 20_000;
+const POOL_SUFFIX = ':pool:v2';
 
 const memory = new Map();
 const updates = new EventTarget();
@@ -74,7 +75,7 @@ function decode(data, period, quoteAsset) {
 // Получение пула прогнозов
 
 function loadPool(key, quoteAsset) {
-  const pool = read(key + ':pool');
+  const pool = read(key + POOL_SUFFIX);
 
   if (
     pool?.data &&
@@ -94,12 +95,18 @@ function loadPool(key, quoteAsset) {
   // Поддержка кэша из предыдущей версии
 
   const legacy = read(key);
+  const legacyPool = read(key + ':pool');
 
   for (const period of HORIZONS) {
     const value = period.value;
 
-    const cached =
-      read(key + ':' + value) ??
+    // В старом пуле только первый прогноз создавался по кнопке.
+    const cached = legacyPool?.first === value && legacyPool.data?.[value]
+      ? {
+          data: legacyPool.data[value],
+          expiresAt: legacyPool.expiresAt,
+        }
+      : read(key + ':' + value) ??
       (
         legacy?.data?.horizon === value
           ? legacy
@@ -145,11 +152,11 @@ function save(key, pool) {
     revision: pool.revision + 1,
   };
 
-  memory.set(key + ':pool', next);
+  memory.set(key + POOL_SUFFIX, next);
 
   try {
     localStorage.setItem(
-      key + ':pool',
+      key + POOL_SUFFIX,
       JSON.stringify(next)
     );
   } catch {
@@ -196,7 +203,7 @@ export function subscribeForecasts(key, sync) {
   function onStorage(event) {
     if (
       !event.key ||
-      event.key === key + ':pool'
+      event.key === key + POOL_SUFFIX
     ) {
       sync();
     }
@@ -259,14 +266,9 @@ export async function createForecast(
   key,
   quoteAsset,
   period,
-  load,
-  poolId = null
+  load
 ) {
   const value = period.value;
-
-  // Определяем, создаётся ли новый пул
-
-  const starting = poolId === null;
 
   // Резервируем запрос
 
@@ -275,58 +277,31 @@ export async function createForecast(
 
     const now = Date.now();
 
-    // Создание нового пула прогнозов
-
-    if (starting) {
-      if (
-        pool.expiresAt > now ||
-        pool.start?.until > now
-      ) {
-        return;
-      }
-
-      const start = {
-        value,
-        until: now + 45000,
-        id: pool.revision + 1,
-      };
-
-      save(key, {
-        ...pool,
-        start,
-        failure: null,
-      });
-
-      return start.id;
-    }
-
-    // Получение прогноза внутри текущего пула
-
+    // Общий таймер монеты действует для всех периодов.
     if (
-      pool.expiresAt !== poolId ||
-      now >= poolId ||
-      pool.attempts[value]
+      pool.expiresAt > now ||
+      pool.start?.until > now ||
+      Object.values(pool.attempts).some(attempt => attempt.until > now)
     ) {
       return;
     }
 
-    const attempts = {
-      ...pool.attempts,
-
-      [value]: {
-        until: now + 45000,
-      },
+    const start = {
+      value,
+      until: now + 45000,
+      id: pool.revision + 1,
     };
 
     save(key, {
       ...pool,
-      attempts,
+      start,
+      failure: null,
     });
 
-    return poolId;
+    return start.id;
   });
 
-  // Запрос уже выполняется или был выполнен
+  // Запрос уже выполняется или действует таймер
 
   if (!reservation) return;
 
@@ -348,77 +323,43 @@ export async function createForecast(
   await exclusive(key, () => {
     const pool = loadPool(key, quoteAsset);
 
-    // Обработка первого прогноза нового пула
+    if (pool.start?.id !== reservation) {
+      return;
+    }
 
-    if (starting) {
-      if (pool.start?.id !== reservation) {
-        return;
-      }
-
-      if (error) {
-        save(key, {
-          ...pool,
-          start: null,
-
-          failure: {
-            value,
-            error,
-          },
-        });
-
-        return;
-      }
-
-      // Только первый успешный прогноз запускает таймер
-
+    if (error) {
       save(key, {
-        revision: pool.revision,
+        ...pool,
+        start: null,
 
-        expiresAt: Date.now() + FORECAST_TTL,
-
-        first: value,
-
-        attempts: {
-          [value]: {
-            done: true,
-          },
-        },
-
-        data: {
-          ...pool.data,
-          [value]: data,
+        failure: {
+          value,
+          error,
         },
       });
 
       return;
     }
 
-    // Запоздалый ответ не должен менять следующий пул
-
-    if (pool.expiresAt !== reservation) {
-      return;
-    }
-
-    // Сохраняем прогноз другого периода
-    // без изменения общего таймера
+    // Каждый успешный прогноз заново запускает общий таймер.
 
     save(key, {
-      ...pool,
+      revision: pool.revision,
+
+      expiresAt: Date.now() + FORECAST_TTL,
+
+      first: value,
 
       attempts: {
-        ...pool.attempts,
-
-        [value]: error
-          ? { error }
-          : { done: true },
+        [value]: {
+          done: true,
+        },
       },
 
-      data: error
-        ? pool.data
-        : {
-            ...pool.data,
-            [value]: data,
-          },
+      data: {
+        ...pool.data,
+        [value]: data,
+      },
     });
   });
 }
