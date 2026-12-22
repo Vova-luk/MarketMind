@@ -153,3 +153,17 @@ export const getAllAlertStatsApi = async (signal) => {
 
   return items;
 };
+
+export async function getSubscriptionForecastApi(
+  subscriptionId,
+  horizon,
+  signal
+) {
+  const { data } = await apiClient.post(
+    `/subscriptions/${subscriptionId}/forecast`,
+    { horizon },
+    { signal, timeout: 40000 }
+  );
+
+  return data;
+}

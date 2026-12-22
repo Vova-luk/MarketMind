@@ -6,10 +6,12 @@ import {
   Trash2,
   ChartCandlestick,
   Users,
+  Sparkles
 } from 'lucide-react';
 
 import SegmentedControl from './SegmentedControl';
 import CoinChart from './CoinChart';
+import CoinAnalytics from './CoinAnalytics';
 
 const SEGMENTS = [
   {
@@ -21,6 +23,11 @@ const SEGMENTS = [
     value: 'chart',
     label: 'График',
     icon: ChartCandlestick,
+  },
+  {
+    value: 'analytics',
+    label: 'Аналитика',
+    icon: Sparkles,
   },
 ];
 export default function CoinSheet({
@@ -153,6 +160,15 @@ export default function CoinSheet({
           }
         }}
       />
+      {activeSegment === 'analytics' && (
+        <CoinAnalytics
+          key={detail.subscription_id}
+          subscriptionId={detail.subscription_id}
+          exchange={detail.exchange_name}
+          baseAsset={detail.base_asset}
+          quoteAsset={detail.quote_asset}
+        />
+      )}
       <div hidden={activeSegment !== 'chart'}>
 
         {chartVisited && (

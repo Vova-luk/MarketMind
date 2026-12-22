@@ -2,7 +2,8 @@ export default function SegmentedControl({
   options,
   value,
   onChange,
-  label
+  label,
+  disabled = false,
 }) {
   const activeIndex = Math.max(
     0,
@@ -13,7 +14,7 @@ export default function SegmentedControl({
     <div
       role="group"
       aria-label={label}
-      className="relative grid rounded-xl bg-gray-100 p-1 isolate"
+      className="relative grid rounded-xl segment-control bg-gray-100 p-1 isolate"
       style={{
         gridTemplateColumns:
           `repeat(${options.length}, minmax(0, 1fr))`
@@ -37,11 +38,12 @@ export default function SegmentedControl({
         <button
           key={option.value}
           type="button"
+          disabled={disabled}
           aria-pressed={option.value === value}
           onClick={() => onChange(option.value)}
           className={`relative z-10 flex items-center
             justify-center gap-1.5 rounded-lg px-2 py-2
-            text-sm font-medium cursor-pointer
+            text-sm font-medium cursor-pointer disabled:cursor-default
             transition-colors ${
               value === option.value
                 ? 'text-blue-500'
@@ -49,7 +51,7 @@ export default function SegmentedControl({
             }`}
         >
           {option.icon && (
-            <option.icon className="w-4 h-4" />
+            <option.icon className="w-4 h-4 shrink-0" />
           )}
           {option.label}
         </button>
