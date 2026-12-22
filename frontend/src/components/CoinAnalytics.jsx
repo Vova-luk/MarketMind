@@ -1,20 +1,26 @@
 import { useEffect, useState } from 'react';
-import { Clock3, LoaderCircle, Sparkles } from 'lucide-react';
 
-import { getSubscriptionForecastApi } from '../api/marketApi';
+import {
+  Clock3,
+  LoaderCircle,
+  Sparkles,
+} from 'lucide-react';
+
+import {
+  getSubscriptionForecastApi,
+} from '../api/marketApi';
 
 import {
   HORIZONS,
-  forecastError,
   formatPrice,
   formatTime,
 } from '../utils/forecast';
 
 import {
-  cachedForecast,
+  cachedForecasts,
   createForecast,
   forecastKey,
-  pendingForecast,
+  subscribeForecasts,
 } from '../utils/forecastCache';
 
 import {
@@ -44,13 +50,19 @@ function useCooldown(expiresAt) {
       if (now >= expiresAt) {
         setUnlockedAt(now);
       } else {
-        timer = setTimeout(check, expiresAt - now);
+        timer = setTimeout(
+          check,
+          expiresAt - now
+        );
       }
     }
 
     check();
 
-    window.addEventListener('pageshow', check);
+    window.addEventListener(
+      'pageshow',
+      check
+    );
 
     document.addEventListener(
       'visibilitychange',
@@ -60,7 +72,10 @@ function useCooldown(expiresAt) {
     return () => {
       clearTimeout(timer);
 
-      window.removeEventListener('pageshow', check);
+      window.removeEventListener(
+        'pageshow',
+        check
+      );
 
       document.removeEventListener(
         'visibilitychange',
@@ -69,7 +84,9 @@ function useCooldown(expiresAt) {
     };
   }, [expiresAt]);
 
-  return Boolean(expiresAt && expiresAt > unlockedAt);
+  return Boolean(
+    expiresAt && expiresAt > unlockedAt
+  );
 }
 
 
@@ -82,7 +99,9 @@ function ForecastAction({
   onCreate,
 }) {
   if (locked) {
-    return <Countdown expiresAt={expiresAt} />;
+    return (
+      <Countdown expiresAt={expiresAt} />
+    );
   }
 
   return (
@@ -145,7 +164,10 @@ function Countdown({ expiresAt }) {
                  rounded-xl bg-blue-50
                  px-3 py-2.5 text-sm text-blue-700"
     >
-      <Clock3 size={16} aria-hidden="true" />
+      <Clock3
+        size={16}
+        aria-hidden="true"
+      />
 
       <span className="flex-1">
         Можно создать через
@@ -238,6 +260,8 @@ function ForecastResult({
         {/* Последняя реальная стоимость */}
 
         <p className="mt-1 text-xs text-gray-500">
+          Данные на {formatTime(result.asOf)}
+          <br />
           Последнее закрытие: {formatPrice(baseline)}
           {' '}
           {quoteAsset}
@@ -272,6 +296,8 @@ export default function CoinAnalytics({
   baseAsset,
   quoteAsset,
 }) {
+  // Уникальный ключ монеты пользователя
+
   const key = forecastKey({
     userId: getTelegramUser().userId,
     subscriptionId,
@@ -280,162 +306,211 @@ export default function CoinAnalytics({
     quoteAsset,
   });
 
-  // Последний полученный прогноз
+  // Получение сохранённого пула прогнозов
 
-  const [entry, setEntry] = useState(() =>
-    cachedForecast(key, quoteAsset)
+  const [pool, setPool] = useState(
+    () => cachedForecasts(key, quoteAsset)
   );
 
-  // Текущий запрос к API
+  // Восстановление выбранного периода
 
-  const [job, setJob] = useState(() =>
-    pendingForecast(key)
-  );
+  const [period, setPeriod] = useState(() => {
+    let selected;
 
-  // Выбранный период
+    try {
+      selected = sessionStorage.getItem(
+        key + ':selected'
+      );
+    } catch {
+      // WebView
+    }
 
-  const [selected, setSelected] = useState(
-    () => entry?.period ?? job?.period ?? HORIZONS[0]
-  );
+    const value =
+      selected ??
+      pool.start?.value ??
+      pool.first;
 
-  const [error, setError] = useState('');
-
-  // Блокировка повторного создания прогноза
-
-  const locked = useCooldown(entry?.expiresAt);
-
-  const period =
-    job?.period ??
-    (locked ? entry.period : selected);
-
-
-  // Сохранение полученного результата
-
-  function showResult(value) {
-    setEntry(value);
-    setSelected(value.period);
-    setError('');
-  }
-
-
-  // Обработка запроса к API
-
-  useEffect(() => {
-    if (!job) return;
-
-    let active = true;
-
-    job.promise
-      .then(value => {
-        if (active) {
-          showResult(value);
-        }
-      })
-      .catch(reason => {
-        if (active) {
-          setError(forecastError(reason));
-        }
-      })
-      .finally(() => {
-        if (active) {
-          setJob(undefined);
-        }
-      });
-
-    return () => {
-      active = false;
-    };
-  }, [job]);
-
-
-  // Синхронизация прогноза между вкладками
-
-  useEffect(() => {
-    const sync = () => {
-      const fresh = cachedForecast(key, quoteAsset);
-
-      // Обновляем график только при наличии
-      // более свежего прогноза
-
-      if (
-        fresh &&
-        (!entry || fresh.expiresAt > entry.expiresAt)
-      ) {
-        showResult(fresh);
-      }
-    };
-
-    const onStorage = event => {
-      if (event.key === key || event.key === null) {
-        sync();
-      }
-    };
-
-    window.addEventListener('storage', onStorage);
-    window.addEventListener('pageshow', sync);
-
-    document.addEventListener(
-      'visibilitychange',
-      sync
+    return (
+      HORIZONS.find(
+        item => item.value === value
+      ) ?? HORIZONS[0]
     );
+  });
 
-    return () => {
-      window.removeEventListener(
-        'storage',
-        onStorage
+  // Данные текущего пула
+
+  const {
+    expiresAt,
+    attempts,
+    entries,
+    start,
+    failure,
+  } = pool;
+
+  // Общий таймер всех периодов монеты
+
+  const locked = useCooldown(expiresAt);
+
+  // Создание нового пула
+
+  const starting = useCooldown(start?.until);
+
+  // Состояние запроса выбранного периода
+
+  const attempt = attempts[period.value];
+
+  const pending = useCooldown(attempt?.until);
+
+  const loading =
+    (locked && !attempt) || pending;
+
+  // Ошибка выбранного периода
+
+  const error =
+    failure?.value === period.value
+      ? failure.error
+      : attempt?.error;
+
+  // Прогноз выбранного периода
+
+  const entry = entries[period.value];
+
+
+  // Подписка на обновление кэша
+
+  useEffect(() => {
+    return subscribeForecasts(key, () => {
+      setPool(
+        cachedForecasts(key, quoteAsset)
       );
-
-      window.removeEventListener(
-        'pageshow',
-        sync
-      );
-
-      document.removeEventListener(
-        'visibilitychange',
-        sync
-      );
-    };
-  }, [entry, key, quoteAsset]);
+    });
+  }, [key, quoteAsset]);
 
 
-  // Создание прогноза
+  // Автоматическая загрузка прогноза
+  // при переключении периода
 
-  function submit() {
-    if (job || locked) return;
+  useEffect(() => {
+    // Если пул неактивен или запрос уже был,
+    // повторное обращение к API не выполняется
 
-    triggerHaptic('light');
+    if (!locked || attempt) return;
 
-    setError('');
-
-    const promise = createForecast(
+    createForecast(
       key,
       quoteAsset,
       period,
+
+      () =>
+        getSubscriptionForecastApi(
+          subscriptionId,
+          period.value
+        ),
+
+      expiresAt
+    );
+  }, [
+    locked,
+    attempt,
+    key,
+    quoteAsset,
+    period,
+    subscriptionId,
+    expiresAt,
+  ]);
+
+
+  // Переключение периода прогноза
+
+  function selectPeriod(value) {
+    setPeriod(
+      HORIZONS.find(
+        item => item.value === value
+      )
+    );
+
+    try {
+      sessionStorage.setItem(
+        key + ':selected',
+        value
+      );
+    } catch {
+      // WebView
+    }
+  }
+
+
+  // Создание нового пула прогнозов
+
+  function submit() {
+    if (starting || locked) return;
+
+    triggerHaptic('light');
+
+    createForecast(
+      key,
+      quoteAsset,
+      period,
+
       () =>
         getSubscriptionForecastApi(
           subscriptionId,
           period.value
         )
     );
-
-    promise.catch(() => {});
-
-    setJob({
-      period,
-      promise,
-    });
   }
 
 
-  // Кнопка создания или таймер
+  // Отображение состояния загрузки,
+  // таймера или кнопки создания прогноза
 
   const action = (
-    <ForecastAction
-      expiresAt={entry?.expiresAt}
-      locked={locked}
-      busy={Boolean(job)}
-      onCreate={submit}
-    />
+    <>
+      {entry && !attempt?.done && (
+        <p className="mt-2 text-xs text-gray-500">
+          Показан предыдущий прогноз
+        </p>
+      )}
+
+      {loading && !starting && (
+        <p
+          role="status"
+          className="mt-3 text-center
+                     text-sm text-gray-500"
+        >
+          Загружаем прогноз на {period.label}…
+        </p>
+      )}
+
+      {!entry && pool.first && !locked && !starting ? (
+        <div
+          className="mt-3 text-center
+                     text-sm text-gray-500"
+        >
+          {!pending && (
+            <p>
+              Для этого периода нет сохранённого прогноза
+            </p>
+          )}
+
+          <button
+            type="button"
+            className="mt-2 text-blue-600"
+            onClick={() => selectPeriod(pool.first)}
+          >
+            Открыть прогноз на{' '}
+            {entries[pool.first]?.period.label}
+          </button>
+        </div>
+      ) : (
+        <ForecastAction
+          expiresAt={expiresAt}
+          locked={locked}
+          busy={starting}
+          onCreate={submit}
+        />
+      )}
+    </>
   );
 
 
@@ -456,7 +531,7 @@ export default function CoinAnalytics({
         </h3>
 
         <span className="text-xs text-gray-500">
-          Свеча · {period.unit}
+          Свеча за {period.unit}
         </span>
       </div>
 
@@ -467,14 +542,7 @@ export default function CoinAnalytics({
         options={HORIZONS}
         value={period.value}
         label="Период прогноза"
-        disabled={Boolean(job || locked)}
-        onChange={value => {
-          setSelected(
-            HORIZONS.find(item => item.value === value)
-          );
-
-          setError('');
-        }}
+        onChange={selectPeriod}
       />
 
 
@@ -482,7 +550,11 @@ export default function CoinAnalytics({
 
       {entry ? (
         <ForecastResult
-          key={entry.expiresAt}
+          key={
+            period.value +
+            expiresAt +
+            entry.result.asOf
+          }
           entry={entry}
           quoteAsset={quoteAsset}
         >
@@ -492,19 +564,21 @@ export default function CoinAnalytics({
         <div className="mt-4">
           {action}
 
-          <p
-            className="mt-2 text-center
-                       text-xs text-gray-500"
-          >
-            Один прогноз на монету раз в 20 секунд
-          </p>
+          {!expiresAt && !starting && (
+            <p
+              className="mt-2 text-center
+                         text-xs text-gray-500"
+            >
+              Другие периоды загрузятся при переключении
+            </p>
+          )}
         </div>
       )}
 
 
       {/* Ошибка запроса */}
 
-      {error && (
+      {error && !starting && (
         <p
           role="alert"
           className="mt-3 text-sm text-red-600"

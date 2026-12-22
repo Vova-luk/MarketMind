@@ -26,7 +26,7 @@ const SEGMENTS = [
   },
   {
     value: 'analytics',
-    label: 'Аналитика',
+    label: 'AI-анализ',
     icon: Sparkles,
   },
 ];

@@ -1,72 +1,424 @@
-import { HORIZONS, readForecast } from './forecast.js';
+import {
+  HORIZONS,
+  forecastError,
+  readForecast,
+} from './forecast.js';
 
 export const FORECAST_TTL = 20_000;
-const memory = new Map();
-const pending = new Map();
 
-// Один ключ на рынок пользователя. Период намеренно не входит в ключ.
-export function forecastKey({ userId, subscriptionId, exchange, baseAsset, quoteAsset }) {
-  const owner = userId ? 'user:' + userId : 'subscription:' + subscriptionId;
-  return 'marketmind:forecast:v1:' + JSON.stringify([owner, exchange, baseAsset, quoteAsset]);
+const memory = new Map();
+const updates = new EventTarget();
+
+
+// Формирование уникального ключа монеты пользователя
+
+export function forecastKey({
+  userId,
+  subscriptionId,
+  exchange,
+  baseAsset,
+  quoteAsset,
+}) {
+  const owner = userId
+    ? 'user:' + userId
+    : 'subscription:' + subscriptionId;
+
+  return 'marketmind:forecast:v1:' + JSON.stringify([
+    owner,
+    exchange,
+    baseAsset,
+    quoteAsset,
+  ]);
 }
 
-function decode(entry, quoteAsset) {
-  const period = HORIZONS.find(item => item.value === entry.data.horizon);
-  if (!period || typeof entry.data.model !== 'string') throw new Error('Invalid forecast');
+
+// Чтение данных из localStorage или оперативной памяти
+
+function read(key) {
+  try {
+    const stored = JSON.parse(
+      localStorage.getItem(key)
+    );
+
+    if (
+      stored &&
+      (
+        !memory.has(key) ||
+        stored.revision >= memory.get(key).revision
+      )
+    ) {
+      return stored;
+    }
+  } catch {
+    // В WebView хранилище может быть отключено
+  }
+
+  return memory.get(key);
+}
+
+
+// Проверка и преобразование прогноза
+
+function decode(data, period, quoteAsset) {
+  if (typeof data.model !== 'string') {
+    throw new Error('Invalid forecast');
+  }
+
   return {
     period,
-    expiresAt: entry.expiresAt,
-    result: readForecast(entry.data, period, quoteAsset),
+    result: readForecast(data, period, quoteAsset),
   };
 }
 
-export function cachedForecast(key, quoteAsset) {
-  let entry = memory.get(key);
-  try {
-    const raw = localStorage.getItem(key);
-    if (raw) {
-      const stored = JSON.parse(raw);
-      if (!entry || stored.expiresAt >= entry.expiresAt) entry = stored;
-    }
-  } catch {
-    // В некоторых WebView запись в localStorage недоступна.
+
+// Получение пула прогнозов
+
+function loadPool(key, quoteAsset) {
+  const pool = read(key + ':pool');
+
+  if (
+    pool?.data &&
+    pool.attempts &&
+    Number.isFinite(pool.expiresAt)
+  ) {
+    return pool;
   }
-  if (!entry) return null;
-  const remaining = entry.expiresAt - Date.now();
-  if (Number.isFinite(entry.expiresAt) && remaining > 0 && remaining <= FORECAST_TTL) {
+
+  const initial = {
+    revision: 0,
+    expiresAt: 0,
+    data: {},
+    attempts: {},
+  };
+
+  // Поддержка кэша из предыдущей версии
+
+  const legacy = read(key);
+
+  for (const period of HORIZONS) {
+    const value = period.value;
+
+    const cached =
+      read(key + ':' + value) ??
+      (
+        legacy?.data?.horizon === value
+          ? legacy
+          : null
+      );
+
+    if (
+      !cached ||
+      !Number.isFinite(cached.expiresAt)
+    ) {
+      continue;
+    }
+
     try {
-      return decode(entry, quoteAsset);
+      decode(cached.data, period, quoteAsset);
+
+      initial.data[value] = cached.data;
+
+      if (cached.expiresAt > initial.expiresAt) {
+        initial.expiresAt = cached.expiresAt;
+        initial.first = value;
+      }
     } catch {
-      // Повреждённые свечи не должны блокировать создание.
+      // Пропускаем повреждённый прогноз
     }
   }
-  memory.delete(key);
-  try { localStorage.removeItem(key); } catch { /* Хранилище отключено. */ }
-  return null;
-}
 
-export function pendingForecast(key) {
-  return pending.get(key);
-}
-
-export function createForecast(key, quoteAsset, period, load) {
-  if (pending.has(key)) return pending.get(key).promise;
-
-  async function run() {
-    const existing = cachedForecast(key, quoteAsset);
-    if (existing) return existing;
-    const data = await load();
-    if (data.horizon !== period.value) throw new Error('Unexpected horizon');
-    const entry = { data, expiresAt: Date.now() + FORECAST_TTL };
-    const validated = decode(entry, quoteAsset);
-    memory.set(key, entry);
-    try { localStorage.setItem(key, JSON.stringify(entry)); } catch { /* Кеш остаётся в памяти. */ }
-    return validated;
+  if (initial.first) {
+    initial.attempts[initial.first] = {
+      done: true,
+    };
   }
 
-  // Вторая вкладка повторно читает кеш после завершения первого запроса.
+  return initial;
+}
+
+
+// Сохранение пула прогнозов
+
+function save(key, pool) {
+  const next = {
+    ...pool,
+    revision: pool.revision + 1,
+  };
+
+  memory.set(key + ':pool', next);
+
+  try {
+    localStorage.setItem(
+      key + ':pool',
+      JSON.stringify(next)
+    );
+  } catch {
+    // Данные остаются в оперативной памяти
+  }
+
+  updates.dispatchEvent(new Event(key));
+}
+
+
+// Получение сохранённых прогнозов всех периодов
+
+export function cachedForecasts(key, quoteAsset) {
+  const pool = loadPool(key, quoteAsset);
+
+  const entries = {};
+
+  for (const period of HORIZONS) {
+    const data = pool.data[period.value];
+
+    if (!data) continue;
+
+    try {
+      entries[period.value] = decode(
+        data,
+        period,
+        quoteAsset
+      );
+    } catch {
+      // Не показываем некорректные свечи
+    }
+  }
+
+  return {
+    ...pool,
+    entries,
+  };
+}
+
+
+// Подписка на изменения кэша
+
+export function subscribeForecasts(key, sync) {
+  function onStorage(event) {
+    if (
+      !event.key ||
+      event.key === key + ':pool'
+    ) {
+      sync();
+    }
+  }
+
+  updates.addEventListener(key, sync);
+
+  window.addEventListener(
+    'storage',
+    onStorage
+  );
+
+  window.addEventListener(
+    'pageshow',
+    sync
+  );
+
+  document.addEventListener(
+    'visibilitychange',
+    sync
+  );
+
+  sync();
+
+  return () => {
+    updates.removeEventListener(key, sync);
+
+    window.removeEventListener(
+      'storage',
+      onStorage
+    );
+
+    window.removeEventListener(
+      'pageshow',
+      sync
+    );
+
+    document.removeEventListener(
+      'visibilitychange',
+      sync
+    );
+  };
+}
+
+
+// Защита от одновременной записи между вкладками
+
+function exclusive(key, fn) {
   const locks = globalThis.navigator?.locks;
-  const promise = (locks ? locks.request(key, run) : run()).finally(() => pending.delete(key));
-  pending.set(key, { period, promise });
-  return promise;
+
+  return locks
+    ? locks.request(key, fn)
+    : fn();
+}
+
+
+// Создание нового прогноза
+
+export async function createForecast(
+  key,
+  quoteAsset,
+  period,
+  load,
+  poolId = null
+) {
+  const value = period.value;
+
+  // Определяем, создаётся ли новый пул
+
+  const starting = poolId === null;
+
+  // Резервируем запрос
+
+  const reservation = await exclusive(key, () => {
+    const pool = loadPool(key, quoteAsset);
+
+    const now = Date.now();
+
+    // Создание нового пула прогнозов
+
+    if (starting) {
+      if (
+        pool.expiresAt > now ||
+        pool.start?.until > now
+      ) {
+        return;
+      }
+
+      const start = {
+        value,
+        until: now + 45000,
+        id: pool.revision + 1,
+      };
+
+      save(key, {
+        ...pool,
+        start,
+        failure: null,
+      });
+
+      return start.id;
+    }
+
+    // Получение прогноза внутри текущего пула
+
+    if (
+      pool.expiresAt !== poolId ||
+      now >= poolId ||
+      pool.attempts[value]
+    ) {
+      return;
+    }
+
+    const attempts = {
+      ...pool.attempts,
+
+      [value]: {
+        until: now + 45000,
+      },
+    };
+
+    save(key, {
+      ...pool,
+      attempts,
+    });
+
+    return poolId;
+  });
+
+  // Запрос уже выполняется или был выполнен
+
+  if (!reservation) return;
+
+  let data;
+  let error;
+
+  // Выполнение запроса к API
+
+  try {
+    data = await load();
+
+    decode(data, period, quoteAsset);
+  } catch (reason) {
+    error = forecastError(reason);
+  }
+
+  // Сохранение результата
+
+  await exclusive(key, () => {
+    const pool = loadPool(key, quoteAsset);
+
+    // Обработка первого прогноза нового пула
+
+    if (starting) {
+      if (pool.start?.id !== reservation) {
+        return;
+      }
+
+      if (error) {
+        save(key, {
+          ...pool,
+          start: null,
+
+          failure: {
+            value,
+            error,
+          },
+        });
+
+        return;
+      }
+
+      // Только первый успешный прогноз запускает таймер
+
+      save(key, {
+        revision: pool.revision,
+
+        expiresAt: Date.now() + FORECAST_TTL,
+
+        first: value,
+
+        attempts: {
+          [value]: {
+            done: true,
+          },
+        },
+
+        data: {
+          ...pool.data,
+          [value]: data,
+        },
+      });
+
+      return;
+    }
+
+    // Запоздалый ответ не должен менять следующий пул
+
+    if (pool.expiresAt !== reservation) {
+      return;
+    }
+
+    // Сохраняем прогноз другого периода
+    // без изменения общего таймера
+
+    save(key, {
+      ...pool,
+
+      attempts: {
+        ...pool.attempts,
+
+        [value]: error
+          ? { error }
+          : { done: true },
+      },
+
+      data: error
+        ? pool.data
+        : {
+            ...pool.data,
+            [value]: data,
+          },
+    });
+  });
 }
