@@ -16,6 +16,7 @@ const INTERVALS = {
   '5m': 5 * 60 * 1000,
   '1h': 60 * 60 * 1000,
   '4h': 4 * 60 * 60 * 1000,
+  '1d': 24 * 60 * 60 * 1000,
 };
 
 const GREEN = '#16a34a';
@@ -33,7 +34,16 @@ function formatPrice(value) {
 
 
 
-function formatCandlePrice(value) {
+function formatCandlePrice(value, isPercent = false) {
+  const magnitude = Math.abs(Number(value));
+  if (!isPercent && magnitude > 0 && magnitude < 1) {
+    return magnitude < 1e-12
+      ? Number(value).toExponential(3)
+      : Number(value).toLocaleString('ru-RU', {
+          minimumFractionDigits: 2,
+          maximumFractionDigits: 3 - Math.floor(Math.log10(magnitude)),
+        });
+  }
   return Number(value).toLocaleString('ru-RU', {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
@@ -73,6 +83,7 @@ export default function CandlePlot({
     page,
     range,
     quoteAsset,
+    forecastStartMs = null,
   }) {
 
 
@@ -254,6 +265,12 @@ export default function CandlePlot({
     return PLOT.left +
       elapsed / expandedWindow * plotWidth;
   };
+
+  const hasForecast = Number.isFinite(forecastStartMs);
+  const splitX = hasForecast ? getX(forecastStartMs) : null;
+  const candleSource = hasForecast
+    ? (selectedCandle.time >= forecastStartMs ? 'ИИ-прогноз' : 'История')
+    : null;
 
   const getY = price => {
     return PLOT.top +
@@ -566,9 +583,11 @@ const handlePointerDown = event => {
       ) * 100
     : null;
 
-  const formattedChange = candleChange === null
-    ? '—'
-    : `${candleChange > 0 ? '+' : ''}${formatCandlePrice(candleChange)}%`;
+    const formattedChange = candleChange === null
+      ? '—'
+      : candleChange !== 0 && Math.abs(candleChange) < 0.005
+        ? (candleChange > 0 ? '< +0,01%' : '> −0,01%')
+        : `${candleChange > 0 ? '+' : ''}${formatCandlePrice(candleChange, true)}%`;
 
 
   return (
@@ -578,7 +597,16 @@ const handlePointerDown = event => {
 
       <div className="candle-info mt-2 mb-1 rounded-lg
                       bg-gray-50 px-2.5 py-2">
-
+                        
+                {hasForecast && (
+                  <div className="mb-1.5 flex flex-wrap items-center justify-between gap-1 text-[11px]">
+                    <span className="font-medium text-gray-600">Выбранная свеча</span>
+                    <span className={selectedCandle.time >= forecastStartMs
+                      ? 'font-medium text-blue-600' : 'font-medium text-gray-600'}>
+                      {candleSource}
+                    </span>
+                  </div>
+                )}
         {/* Дата, время и изменение стоимости */}
 
         <div className="flex items-center justify-between
@@ -668,6 +696,10 @@ const handlePointerDown = event => {
         role="img"
         aria-label="Свечной график. Проведите пальцем по графику для выбора свечи."
       >
+        {hasForecast && (
+          <rect x={splitX} y={PLOT.top} width={PLOT.right - splitX}
+            height={PLOT.bottom - PLOT.top} fill="#eff5ff" />
+        )}
 
         {/* Горизонтальные линии и ось стоимости */}
 
@@ -707,9 +739,16 @@ const handlePointerDown = event => {
         })}
 
 
-        {/* Ось времени */}
+                {/* Ось времени */}
 
-        {[0, 0.25, 0.5, 0.75, 1].map(fraction => {
+        {hasForecast ? (
+          <g textAnchor="middle" fontSize="12" fontWeight="500">
+            <line x1={splitX} x2={splitX} y1={PLOT.top} y2={PLOT.bottom}
+              stroke="#8696ac" strokeDasharray="4 4" />
+            <text x={(PLOT.left + splitX) / 2} y={HEIGHT - 7} fill="#64748b">История</text>
+            <text x={(splitX + PLOT.right) / 2} y={HEIGHT - 7} fill="#2563eb">ИИ-прогноз</text>
+          </g>
+        ) : [0, 0.25, 0.5, 0.75, 1].map(fraction => {
 
           const time =
             page.start_ms + page.window_ms * fraction;
@@ -774,7 +813,7 @@ const handlePointerDown = event => {
         </g>
 
 
-        {/* свечи */}
+                {/* свечи */}
 
         <g clipPath={`url(#${clipId})`}>
 
@@ -786,7 +825,8 @@ const handlePointerDown = event => {
 
           const scale = getCandleScale(index);
 
-          const width = candleWidth * scale;  
+          const width = candleWidth * scale;
+          const future = hasForecast && candle.time >= forecastStartMs;
 
           const color =
             candle.close >= candle.open
@@ -805,15 +845,13 @@ const handlePointerDown = event => {
           );
 
           return (
-            <g key={candle.time}>
+            <g key={candle.time} strokeDasharray={future ? '2 1.4' : undefined}>
 
               {/* Тень свечи */}
 
-              <line
-                x1={x}
-                x2={x}
-                y1={getY(candle.high)}
-                y2={getY(candle.low)}
+              <path
+                d={`M${x} ${getY(candle.high)} V${bodyTop} M${x} ${bodyTop + bodyHeight} V${getY(candle.low)}`}
+                fill="none"
                 stroke={color}
                 strokeWidth={
                   Math.min(
@@ -833,6 +871,9 @@ const handlePointerDown = event => {
                 width={width}
                 height={bodyHeight}
                 fill={color}
+                fillOpacity={future ? 0.16 : 1}
+                stroke={future ? color : undefined}
+                strokeWidth={future ? (isSelected ? 1.6 : 1.1) : 0}
               />
 
             </g>
@@ -895,6 +936,7 @@ const handlePointerDown = event => {
             aria-label="Выбор свечи"
             aria-valuetext={
                 `${selectedIndex + 1} из ${candles.length}, ` +
+                (candleSource ? candleSource + ', ' : '') +
                 formatDate(selectedCandle.time)
             }
             className="candle-slider flex-1 min-w-0"

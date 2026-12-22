@@ -285,7 +285,7 @@ export default function CoinChart({
           <span className="text-xs text-gray-600">
 
             {page
-              ? `Свечи · ${INTERVAL_LABELS[page.interval]}`
+              ? `Свечи: ${INTERVAL_LABELS[page.interval]}`
               : 'Японские свечи'}
 
           </span>

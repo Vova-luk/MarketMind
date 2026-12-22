@@ -73,12 +73,12 @@ function formatTriggerCount(count) {
 
 
 function parseAlertName(name) {
-  const parts = String(name ?? '').split(' · ');
+  const parts = String(name ?? '').split(' ');
 
   return {
     market: parts[0] || 'Уведомление',
     exchange: parts[1] || '',
-    condition: parts.slice(2).join(' · '),
+    condition: parts.slice(2).join(' '),
   };
 }
 

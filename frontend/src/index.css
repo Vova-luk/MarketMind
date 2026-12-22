@@ -109,3 +109,21 @@ body {
     border-right: 1px solid #e5e7eb;
   }
 }
+
+.segment-control {
+  container-type: inline-size;
+}
+
+@container (max-width: 339px) {
+  .segment-control button {
+    padding-inline: 2px;
+    gap: 4px;
+    font-size: 13px;
+  }
+}
+
+@container (max-width: 304px) {
+  .segment-control button svg {
+    display: none;
+  }
+}
